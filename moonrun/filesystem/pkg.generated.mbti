@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/filesystem"
+
+import {
+  "moonbit-community/moonrun/async_sys",
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/stdio",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct HostFs {
+  policy : @policy.Policy?
+  cwd : String
+  // private fields
+}
+pub fn HostFs::HostFs(@policy.Policy?, String, @stdio.Stdio, Map[String, String]) -> Self
+pub fn HostFs::authorize_at(Self, String, @resource.Resource?, Bool) -> Unit raise
+pub fn HostFs::authorize_path(Self, String, read? : Bool, write? : Bool, entry? : Bool) -> Unit raise
+pub fn HostFs::authorize_resource(Self, @resource.Resource, Bool) -> Unit raise
+pub fn HostFs::create_dir(Self, String) -> Unit raise
+pub fn HostFs::is_dir(Self, String) -> Bool raise
+pub fn HostFs::is_file(Self, String) -> Bool raise
+pub fn HostFs::path_exists(Self, String) -> Bool raise
+pub fn HostFs::read_dir(Self, String) -> Array[String] raise
+pub fn HostFs::read_file_to_bytes(Self, String) -> FixedArray[Byte] raise
+pub fn HostFs::read_file_to_string(Self, String) -> String raise
+pub fn HostFs::remove_dir(Self, String) -> Unit raise
+pub fn HostFs::remove_file(Self, String) -> Unit raise
+pub fn HostFs::resolve(Self, String) -> String
+pub fn HostFs::temporary_path(Self) -> String raise @async_sys.HostError
+pub fn HostFs::write_file(Self, String, Bytes) -> Unit raise
+
+pub(all) struct OperationResults {
+  mut file_content : FixedArray[Byte]
+  mut directory_entries : Array[String]
+  mut error_message : String
+}
+pub fn OperationResults::OperationResults() -> Self
+
+// Type aliases
+
+// Traits

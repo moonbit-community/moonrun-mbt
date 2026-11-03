@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/runtime"
+
+import {
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/run_termination",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Module {
+  // private fields
+}
+pub fn Module::from_bytes(Bytes, name? : String) -> Self raise
+pub fn Module::load_file(String) -> Self raise
+pub fn Module::run(Self, args? : Array[String], env? : Map[String, String], cwd? : String, stdin? : () -> Bytes, stdout? : (Bytes) -> Unit, stderr? : (Bytes) -> Unit, test_args? : String, control? : RunControl, policy? : @policy.Policy, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
+
+pub struct RunControl {
+  // private fields
+}
+pub fn RunControl::RunControl(poll? : () -> Int32?) -> Self
+pub fn RunControl::send_signal(Self, Int32) -> Bool raise
+
+// Type aliases
+pub using @policy {type Policy}
+
+pub using @run_termination {type RunOutcome}
+
+// Traits

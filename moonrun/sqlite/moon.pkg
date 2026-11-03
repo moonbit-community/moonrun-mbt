@@ -1,0 +1,20 @@
+import {
+  "moonbit-community/moonrun-sqlite3/io" @sqlite_io,
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun-sqlite3" @ffi,
+  "moonbit-community/moonrun/filesystem",
+  "moonbit-community/moonrun/runtime/handles",
+  "moonbit-community/moonrun/async_sys" @sys,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/path",
+}
+
+options(
+  supported_targets: "native",
+  "native-stub": [ "policy.c" ],
+)
+
+import {
+  "moonbit-community/moonrun/runtime/stdio",
+  "moonbitlang/core/env",
+} for "test"

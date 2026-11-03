@@ -1,0 +1,91 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/process"
+
+import {
+  "moonbit-community/moonrun/async_sys",
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/handles",
+  "moonbit-community/moonrun/runtime/stdio",
+}
+
+// Values
+pub fn process_environment(Array[String], Array[(String, String)]) -> Array[String]
+
+pub fn truncate_nul(String) -> String
+
+pub fn wait_external(ProcessHandle?, Int32) -> @resource.Task
+
+// Errors
+
+// Types and methods
+pub struct Child {
+  native : @async_sys.NativeChild
+  identity : Int64
+  completion : FixedArray[Int32]?
+  mut result : Int32?
+  mut error : Int32
+  mut consumed : Bool
+  mut handles : Int32
+  mut closed : Bool
+  orphan : Bool
+  // private fields
+}
+pub fn Child::wait(Self) -> @resource.Task
+
+pub(all) enum Environment {
+  Entries(Array[EnvironmentEntry?])
+  Wide(FixedArray[Byte])
+  Builder(Array[(String, String)], Array[String])
+}
+pub fn Environment::finish(Self) -> Array[String] raise @async_sys.HostError
+
+pub(all) enum EnvironmentEntry {
+  Materialized(String)
+  Added(String, String)
+}
+pub fn EnvironmentEntry::materialize(Self) -> String?
+
+pub struct ExternalProcess {
+  fd : Int32
+  // private fields
+}
+pub fn ExternalProcess::release(Self) -> Unit
+pub fn ExternalProcess::retain(Self) -> Unit
+
+pub struct HostProcess {
+  process_env : Map[Int64, Environment]
+  process_args : Map[Int64, Array[String?]]
+  children : Map[Int32, Child]
+  process_handles : Map[Int64, ProcessHandle]
+  // private fields
+}
+pub fn HostProcess::HostProcess(@policy.Policy?, @stdio.Stdio, @handles.Handles) -> Self
+pub fn HostProcess::close(Self) -> Unit
+pub fn HostProcess::close_handle(Self, Int64) -> Bool
+pub fn HostProcess::get_result(Self, Int64, Int32) -> Int32 raise @async_sys.OSError
+pub fn HostProcess::open_pid_handle(Self, Int32) -> Int64 raise @async_sys.OSError
+pub fn HostProcess::publish_child(Self, Child) -> Int64 raise @async_sys.OSError
+pub fn HostProcess::pump(Self) -> Unit raise
+pub fn HostProcess::signal(Self, Int32, Int32) -> Unit raise
+pub fn HostProcess::spawn_child(Self, SpawnOptions) -> @resource.Task raise
+
+pub(all) enum ProcessHandle {
+  Child(Child)
+  External(ExternalProcess)
+}
+
+pub(all) struct SpawnOptions {
+  command : String
+  args : Array[String]
+  env : Array[String]
+  stdio : Array[@resource.Resource?]
+  mut cwd : String
+  orphan : Bool
+  mut no_console : Bool
+  mut child : Child?
+}
+
+// Type aliases
+
+// Traits

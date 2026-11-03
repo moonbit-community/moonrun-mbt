@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/network"
+
+import {
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/stdio",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct HostNetwork {
+  // private fields
+}
+pub fn HostNetwork::HostNetwork(@policy.Policy?, @stdio.Stdio) -> Self
+pub fn HostNetwork::bind(Self, @resource.Resource, Bytes) -> Unit raise
+pub fn HostNetwork::bind_job(Self, @resource.Resource, Bytes) -> @resource.Task raise
+pub fn HostNetwork::connect(Self, @resource.Resource, Bytes) -> Unit raise
+pub fn HostNetwork::perform_socket_io(Self, @resource.IoResult, @resource.Resource) -> @resource.Task raise
+pub fn HostNetwork::resolve_hostname(Self, String) -> @resource.Task raise
+pub fn HostNetwork::send_to(Self, @resource.Resource, Bytes, Bytes) -> Int32 raise
+
+// Type aliases
+
+// Traits

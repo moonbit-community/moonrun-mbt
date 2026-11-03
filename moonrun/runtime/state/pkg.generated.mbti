@@ -1,0 +1,40 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/runtime/state"
+
+import {
+  "moonbit-community/moonrun/async_host",
+  "moonbit-community/moonrun/filesystem",
+  "moonbit-community/moonrun/network",
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/process",
+  "moonbit-community/moonrun/runtime/handles",
+  "moonbit-community/moonrun/runtime/stdio",
+  "moonbit-community/moonrun/sqlite",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Runtime {
+  args : Array[String]
+  env : Map[String, String]
+  cwd : String
+  executable : String?
+  policy : @policy.Policy?
+  handles : @handles.Handles
+  stdio : @stdio.Stdio
+  filesystem : @filesystem.HostFs
+  network : @network.HostNetwork
+  process : @process.HostProcess
+  sqlite : @sqlite.HostSqlite
+  async_host : @async_host.AsyncHost
+}
+pub fn Runtime::Runtime(String, Array[String], Map[String, String], String, (() -> Bytes)?, ((Bytes) -> Unit)?, ((Bytes) -> Unit)?, @policy.Policy?, String?) -> Self
+pub fn Runtime::close(Self) -> Unit
+pub fn Runtime::leak_summary(Self) -> String?
+
+// Type aliases
+
+// Traits

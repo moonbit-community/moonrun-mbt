@@ -1,0 +1,13 @@
+import {
+  "moonbit-community/moonrun/async_host/tls",
+  "moonbit-community/moonrun/sqlite",
+  "moonbit-community/moonrun/runtime/handles",
+  "moonbit-community/moonrun/process",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/stdio",
+  "moonbit-community/moonrun/async_sys" @sys,
+}
+
+options(
+  supported_targets: "native",
+)

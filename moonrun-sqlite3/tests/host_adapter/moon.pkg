@@ -1,0 +1,9 @@
+import {
+  "moonbit-community/moonrun-sqlite3" @ffi,
+} for "test"
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "authorizer.c" ],
+)

@@ -1,0 +1,17 @@
+import {
+  "moonbit-community/moonrun-sqlite3/io" @pipe,
+}
+
+options(
+  supported_targets: "native",
+  "native-stub": [
+    "stub.c",
+    "executor.c",
+    "job.c",
+    "open_job.c",
+    "prepare_job.c",
+    "step_job.c",
+    "cleanup_job.c",
+    "sqlite_engine.c",
+  ],
+)

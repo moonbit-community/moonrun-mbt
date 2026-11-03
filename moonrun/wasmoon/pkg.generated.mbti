@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/wasmoon"
+
+import {
+  "Milky2018/wasm_core/types",
+  "Milky2018/wasmoon_runtime/runtime",
+  "moonbit-community/moonrun/run_termination",
+  "moonbit-community/moonrun/runtime/state",
+  "moonbit-community/moonrun/source_map",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Context {
+  // private fields
+}
+pub fn Context::Context(@state.Runtime, poll? : () -> Unit raise, source_map? : @source_map.SourceMap?) -> Self
+pub fn Context::close(Self) -> Unit
+pub fn Context::execute(Self, @runtime.Linker, @types.Module, Bytes, Array[(String, Array[(UInt32, UInt32)])]?, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
+
+// Type aliases
+
+// Traits

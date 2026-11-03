@@ -1,0 +1,491 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/async_sys"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
+  "moonbitlang/core/set",
+}
+
+// Values
+pub fn accept_socket(Int32, Bytes, Int32) -> Int32
+
+pub fn adopt_policy_fd(UInt64) -> Int32
+
+pub fn allow_reuse_addr(Int32) -> Int32
+
+pub fn allow_reuse_port(Int32) -> Int32
+
+pub let bad_fd_errno : Int32
+
+pub fn begin_event_wait(NativeEventBus, Int32) -> Unit
+
+pub fn bind_socket(Int32, Bytes, Int32) -> Int32
+
+pub fn buffer_word(FixedArray[Byte], Int32, Int32) -> Int64 raise HostError
+
+pub fn buffered_pipe_bytes(Int32) -> Int32
+
+pub fn can_execute(String) -> Bool raise
+
+pub fn can_read(String) -> Bool raise
+
+pub fn can_write(String) -> Bool raise
+
+pub fn check_errno(String) -> Unit raise OSError
+
+pub fn check_range(Int32, Int32, Int32) -> Unit raise HostError
+
+pub fn child_error(NativeChild) -> Int32
+
+pub fn child_exited(NativeChild) -> Bool
+
+pub fn child_handle(NativeChild) -> Int32
+
+pub fn child_is_null(NativeChild) -> Bool
+
+pub fn child_pid(NativeChild) -> Int32
+
+pub fn child_signal(NativeChild, Int32) -> Unit
+
+pub fn child_status(NativeChild) -> Int32
+
+pub fn chmod(String, Int32) -> Unit raise
+
+pub fn close_event_bus(NativeEventBus) -> Unit
+
+pub fn close_fd(Int32) -> Int32
+
+pub fn close_guest_pipe(Int32) -> Int32
+
+pub fn close_socket(Int32) -> Unit
+
+pub fn connect_socket(Int32, Bytes, Int32) -> Int32
+
+pub fn copy_tmp_path(NativeTmpPath) -> Bytes
+
+pub fn create_event_bus(Int32) -> NativeEventBus
+
+pub fn create_guest_pipe(FixedArray[Int32], Bool, Bool) -> Int32
+
+pub fn create_watcher() -> Int32
+
+pub fn decode_address(Bytes) -> Addr raise HostError
+
+pub fn directory_job(Int32, Int32, Bool) -> Operation
+
+pub fn disable_nagle(Int32) -> Int32
+
+pub fn drain_completion(Int32) -> Int32
+
+pub fn enable_keepalive(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn environment_key_equal(String, Int32, String, Int32) -> Bool
+
+pub let errno_ENOTDIR : Int32
+
+pub let errno_ENOTSUP : Int32
+
+pub fn event_bus_is_null(NativeEventBus) -> Bool
+
+pub fn event_bytes(NativeEventBus, Int32) -> Int32
+
+pub fn event_fd(NativeEventBus, Int32) -> Int64
+
+pub fn event_flags(NativeEventBus, Int32) -> Int32
+
+pub fn event_pid(NativeEventBus, Int32) -> Int32
+
+pub fn event_token(NativeEventBus, Int32) -> Int64
+
+pub fn event_wait_errno(NativeEventBus) -> Int32
+
+pub fn event_wait_result(NativeEventBus) -> Int32
+
+pub fn exists(String) -> Bool raise
+
+pub let fault_errno : Int32
+
+pub fn fd_cloexec(Int32) -> Int32
+
+pub fn fd_nonblocking(Int32) -> Int32
+
+pub fn fd_word(Int32) -> Int64
+
+pub fn file_job(Int32, Int32, Int32) -> Operation
+
+pub fn find_ipv6_interface() -> UInt32
+
+pub fn free_child(NativeChild) -> Unit
+
+pub fn fstat_job(Int32, Int32, Int32) -> Operation
+
+pub fn gai_message(Int32) -> Bytes
+
+pub fn get_errno() -> Int32
+
+pub fn init_ipv4_address(Bytes, UInt32, Int32) -> Unit
+
+pub fn init_ipv6_address(Bytes, Bytes, Int32, UInt32) -> Unit
+
+pub fn initialize_child_signals() -> Unit
+
+pub fn interface_index(Int32, Bytes) -> UInt32
+
+pub fn interface_name(Int32, UInt32) -> Bytes
+
+pub fn invalid_fd() -> Int32
+
+pub fn invalid_native_fd() -> Int32
+
+pub fn ipv4_address_size() -> Int32
+
+pub fn ipv6_address_size() -> Int32
+
+pub fn ipv6_bytes_offset() -> Int32
+
+pub fn join_child(NativeChild) -> Unit
+
+pub fn join_multicast(Int32, Bytes, Bytes) -> Int32
+
+pub fn join_multicast_v6(Int32, Bytes, UInt32) -> Int32
+
+pub fn kind(String, follow_symlink? : Bool) -> Kind raise
+
+pub fn listen_socket(Int32) -> Int32
+
+pub fn make_tcp_socket(Int32) -> Int32
+
+pub fn make_udp_socket(Int32, Bool) -> Int32
+
+pub fn mkdir(String, recursive? : Bool, allow_exist? : Bool, permission? : Int32) -> Unit raise
+
+pub fn native_error_message(Int32) -> Bytes
+
+pub fn native_pid() -> Int32
+
+pub fn native_process_fd_valid(Int32) -> Bool
+
+pub fn native_process_ready(Int32) -> Int32
+
+pub fn native_process_result(Int32, Int32, @ref.Ref[Int32]) -> Int32
+
+pub fn native_string(FixedArray[Byte], Int32, Int32) -> String raise HostError
+
+pub fn native_tmp_path() -> NativeTmpPath
+
+pub fn network_job(Int32, Int32, Bytes, Bytes, Int32, Int32) -> Operation
+
+pub fn now() -> Int64
+
+pub fn null_child() -> NativeChild
+
+pub fn null_event_bus() -> NativeEventBus
+
+pub fn open(String, mode~ : Mode, create_mode? : CreateMode, append? : Bool, sync? : SyncMode, permission? : Int32) -> File raise
+
+pub fn open_job(String, Int32, Int32, Bool, Int32, Int32, Int32, Int32) -> Operation raise
+
+pub fn open_native_process(Int32) -> Int32
+
+pub fn os_path(String) -> Bytes raise OSError
+
+pub fn path_job(Int32, String, second? : String, value? : Int32, flag? : Bool) -> Operation raise
+
+pub fn pipe_eof(Int32) -> Bool
+
+pub let platform : Platform
+
+pub fn post_completion(NativeEventBus, Int64, Int64, Int32) -> Int32
+
+pub fn prepare_socket(Int32) -> Int32
+
+pub fn read_file(String) -> Bytes raise
+
+pub fn read_file_to_string(String) -> String raise
+
+pub fn read_guest_pipe(Int32, FixedArray[Byte], Int32) -> Int32
+
+pub fn read_job(Int32, Int32, Int64, socket? : Bool, flags? : Int32) -> Operation
+
+pub fn readdir(String) -> Array[String] raise
+
+pub fn realpath(String) -> String raise
+
+pub fn register_child_pid(NativeEventBus, Int32) -> Int32
+
+pub fn register_completion_fd(NativeEventBus, Int32, Int64) -> Int32
+
+pub fn register_event_fd(NativeEventBus, Int32, Bool, Int64) -> Int32
+
+pub fn remove(String) -> Unit raise
+
+pub fn rename(String, String, replace? : Bool) -> Unit raise
+
+pub fn rmdir(String, recursive? : Bool) -> Unit raise
+
+pub fn run_job(NativeJob) -> Unit
+
+pub fn set_ipv6_only(Int32, Bool) -> Int32
+
+pub fn set_multicast_interface(Int32, Bytes) -> Int32
+
+pub fn set_multicast_interface_v6(Int32, UInt32) -> Int32
+
+pub fn set_multicast_loopback(Int32, Bool, Int32) -> Int32
+
+pub fn set_multicast_ttl(Int32, Int32, Int32) -> Int32
+
+pub fn signal_completion(Int32) -> Int32
+
+pub fn signal_process_pid(Int32, Int32) -> Unit
+
+pub fn sleep(Int32) -> Unit
+
+pub fn sleep_job(Int32) -> Operation
+
+pub fn socket_error(Int32) -> Int32
+
+pub fn socket_invalid(Int32) -> Bool
+
+pub fn socket_name(Int32, Bytes) -> Int32
+
+pub fn socket_read(Int32, FixedArray[Byte], Int32, Int32) -> Int32
+
+pub fn socket_recvfrom(Int32, FixedArray[Byte], Int32, Int32, Bytes, Int32) -> Int32
+
+pub fn socket_sendto(Int32, Bytes, Int32, Int32, Bytes, Int32) -> Int32
+
+pub fn socket_write(Int32, Bytes, Int32, Int32) -> Int32
+
+pub fn spawn_operation(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Bytes, Int32) -> Operation
+
+pub fn standard_fd(Int32) -> Int32
+
+pub fn start_child(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Bool, Bool, Int32, Bytes, Int32) -> NativeChild
+
+pub fn start_worker(NativeJob, Int32, Int32, NativeEventBus, Int64, Int64) -> Worker
+
+pub fn stat_job(String, Int32, Int32, Int32, Bool) -> Operation raise
+
+pub let stderr : StandardStream
+
+pub let stdin : StandardStream
+
+pub let stdout : StandardStream
+
+pub fn symlink(target~ : String, String, force_symlink? : Bool) -> Unit raise
+
+pub fn take_child(Operation) -> NativeChild
+
+pub fn take_child_pipe(Operation) -> Int32
+
+pub fn tmpdir(prefix? : String) -> String raise
+
+pub fn wait_child_operation(NativeChild, Int32, Int32) -> Operation
+
+pub fn watch_socket(NativeEventBus, Int32) -> Int32
+
+pub fn watcher_add_file(Int32, Int32, Bool) -> Int32
+
+pub fn watcher_buffer_size() -> Int32
+
+pub fn watcher_fetch(Int32, FixedArray[Byte], Int32) -> Int32
+
+pub fn watcher_remove_file(Int32, Int32) -> Int32
+
+pub fn[T : BytesLike] write_file(String, T) -> Unit raise
+
+pub fn write_guest_pipe(Int32, FixedArray[Byte], Int32) -> Int32
+
+pub fn write_job(Int32, Bytes, Int64, socket? : Bool, flags? : Int32) -> Operation
+
+// Errors
+pub(all) suberror HostError {
+  Invalid
+  Bounds
+  Operation(String)
+}
+
+pub suberror InvalidAddr derive(ToJson, @debug.Debug)
+#deprecated
+pub fn InvalidAddr::to_json(Self) -> Json
+#deprecated
+pub fn InvalidAddr::to_repr(Self) -> @debug.Repr
+
+pub(all) suberror OSError {
+  OSError(Int32, context~ : String)
+}
+pub fn OSError::is_EACCES(Self) -> Bool
+pub fn OSError::is_ECONNREFUSED(Self) -> Bool
+pub fn OSError::is_EEXIST(Self) -> Bool
+pub fn OSError::is_EINTR(Self) -> Bool
+pub fn OSError::is_ENOENT(Self) -> Bool
+pub fn OSError::is_ERROR_NOTIFY_ENUM_DIR(Self) -> Bool
+pub fn OSError::is_nonblocking_io_error(Self) -> Bool
+#deprecated
+pub fn OSError::output(Self, &Logger) -> Unit
+#deprecated
+pub fn OSError::to_repr(Self) -> @debug.Repr
+pub fn OSError::to_string(Self) -> String
+pub impl Show for OSError
+pub impl @debug.Debug for OSError
+
+// Types and methods
+type Addr derive(Compare, Eq, Hash)
+#deprecated
+pub fn Addr::compare(Self, Self) -> Int32
+#deprecated
+pub fn Addr::equal(Self, Self) -> Bool
+#deprecated
+pub fn Addr::hash(Self) -> Int32
+#deprecated
+pub fn Addr::hash_combine(Self, Hasher) -> Unit
+pub fn Addr::ip(Self) -> UInt32
+pub fn Addr::is_ipv6(Self) -> Bool
+pub fn Addr::is_multicast(Self) -> Bool
+pub fn Addr::new(UInt32, Int32) -> Self
+#deprecated
+pub fn Addr::not_equal(Self, Self) -> Bool
+#deprecated
+pub fn Addr::op_ge(Self, Self) -> Bool
+#deprecated
+pub fn Addr::op_gt(Self, Self) -> Bool
+#deprecated
+pub fn Addr::op_le(Self, Self) -> Bool
+#deprecated
+pub fn Addr::op_lt(Self, Self) -> Bool
+#deprecated
+pub fn Addr::output(Self, &Logger) -> Unit
+pub fn Addr::parse(String) -> Self raise
+pub fn Addr::port(Self) -> Int32
+#deprecated
+pub fn Addr::to_repr(Self) -> @debug.Repr
+pub fn Addr::to_string(Self) -> String
+pub impl Show for Addr
+pub impl @debug.Debug for Addr
+
+pub(all) enum CreateMode {
+  OpenExisting
+  TruncateExisting
+  OpenOrCreate
+  CreateOrTruncate
+  CreateNew
+}
+
+pub struct EventBus {
+  native : NativeEventBus
+  mut closed : Bool
+  registered : @set.Set[Int64]
+}
+pub fn EventBus::close(Self) -> Unit
+pub fn EventBus::new() -> Self raise
+pub fn EventBus::wait(Self, Int32) -> Int32
+
+pub struct File {
+  // private fields
+}
+pub fn File::adopt(Int32) -> Self
+pub fn File::close(Self) -> Unit
+pub fn File::fd(Self) -> Int32
+pub fn File::prepare_directory(Self, Int32, Bool) -> Operation raise OSError
+pub fn File::prepare_read(Self, Int32, Int64) -> Operation raise OSError
+pub fn File::prepare_write(Self, Bytes, Int64) -> Operation raise OSError
+pub fn File::read(Self, FixedArray[Byte], max_len? : Int32) -> Int32 raise
+pub fn File::try_lock(Self, Lock) -> Bool raise
+pub fn File::unlock(Self) -> Unit raise
+pub fn File::write_once(Self, Bytes, offset? : Int32, len? : Int32) -> Int32 raise
+
+pub(all) enum Kind {
+  Unknown
+  Regular
+  Directory
+  SymLink
+  Block
+  Character
+  Fifo
+  Socket
+}
+
+pub(all) enum Lock {
+  Shared
+  Exclusive
+}
+
+pub(all) enum Mode {
+  ReadOnly
+  WriteOnly
+  ReadWrite
+}
+
+#external
+pub type NativeChild
+
+#external
+pub type NativeEventBus
+
+#external
+pub type NativeJob
+
+#external
+pub type NativeTmpPath
+
+#external
+pub type Operation
+pub fn Operation::buffer(Self) -> Bytes
+pub fn Operation::close(Self) -> Unit
+pub fn Operation::error(Self) -> Int32
+pub fn Operation::peer(Self) -> Bytes
+pub fn Operation::raw(Self) -> NativeJob
+pub fn Operation::ret(Self) -> Int32
+pub fn Operation::run(Self) -> Unit
+pub fn Operation::take_fd(Self) -> Int32
+
+pub(all) enum Platform {
+  Linux
+  MacOS
+  Windows
+}
+
+pub(all) enum Signal {
+  SIGINT
+  SIGTERM
+  SIGHUP
+  SIGBREAK
+}
+pub fn Signal::to_int(Self) -> Int32
+
+pub struct StandardStream {
+  descriptor : Int32
+}
+pub fn StandardStream::fd(Self) -> Int32
+pub fn StandardStream::read_all(Self) -> Bytes raise
+pub fn StandardStream::read_some(Self, max_len~ : Int32) -> Bytes? raise
+pub fn[T : BytesLike] StandardStream::write(Self, T) -> Unit raise
+
+pub(all) enum SyncMode {
+  NoSync
+  Data
+  Full
+}
+
+#external
+pub type Worker
+pub fn Worker::cancel(Self) -> Unit
+pub fn Worker::close(Self) -> Unit
+pub fn Worker::done(Self) -> Bool
+pub fn Worker::has_notice(Self) -> Bool
+pub fn Worker::id(Self) -> Int32
+pub fn Worker::is_null(Self) -> Bool
+pub fn Worker::poll(Self) -> Bool
+pub fn Worker::take_notice(Self) -> Bool
+
+// Type aliases
+pub type Fd = Int32
+
+// Traits
+pub trait BytesLike {
+  fn bytes(Self) -> Bytes
+}
+pub impl BytesLike for String
+pub impl BytesLike for Bytes

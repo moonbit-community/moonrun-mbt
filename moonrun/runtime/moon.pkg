@@ -1,0 +1,28 @@
+import {
+  "moonbit-community/moonrun/async_sys" @sys,
+  "moonbitlang/core/env",
+  "moonbitlang/x/path",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "Milky2018/wasm_core/parser",
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/runtime/state",
+  "moonbit-community/moonrun/run_termination" @termination,
+  "Milky2018/wasm_core/validator",
+  "Milky2018/wasmoon_runtime/runtime" @vm,
+  "Milky2018/wasm_core/types" @wasm,
+  "moonbit-community/moonrun/wasmoon",
+  "moonbit-community/moonrun/source_map",
+}
+
+import {
+  "moonbitlang/async",
+  "Milky2018/wasm_core/encoder",
+  "moonbitlang/async/process" @native_process,
+  "Milky2018/wasm_core/wat",
+  "moonbitlang/core/encoding/utf16",
+} for "test"
+
+options(
+  supported_targets: "native",
+)

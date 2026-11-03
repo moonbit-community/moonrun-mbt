@@ -1,0 +1,11 @@
+import {
+  "moonbit-community/moonrun/async_sys/jobs" @native_jobs,
+  "moonbit-community/moonrun/policy",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/stdio",
+  "moonbit-community/moonrun/async_sys" @sys,
+}
+
+options(
+  supported_targets: "native",
+)

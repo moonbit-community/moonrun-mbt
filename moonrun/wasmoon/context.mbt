@@ -1,0 +1,52 @@
+///|
+/// Wasmoon-owned values and continuation state for one run.
+pub struct Context {
+  priv runtime : @state.Runtime
+  priv values : Array[HostValue]
+  priv poll : () -> Unit raise
+  priv mut exit_code : Int32?
+  priv mut wasi_context : @wasi.WasiContext?
+  priv mut ffi_memory : @vm.Memory?
+  priv mut host_exception_tag : Int32?
+  priv filesystem_results : @filesystem.OperationResults
+  priv sanitizer_objects : Map[UInt32, UInt32]
+  priv source_map : @source_map.SourceMap?
+}
+
+///|
+pub fn Context::Context(
+  runtime : @state.Runtime,
+  poll~ : () -> Unit raise = () => (),
+  source_map~ : @source_map.SourceMap? = None,
+) -> Context {
+  {
+    runtime,
+    source_map,
+    poll,
+    values: [],
+    exit_code: None,
+    wasi_context: None,
+    ffi_memory: None,
+    host_exception_tag: None,
+    filesystem_results: @filesystem.OperationResults(),
+    sanitizer_objects: Map([]),
+  }
+}
+
+///|
+pub fn Context::close(self : Context) -> Unit {
+  if self.wasi_context is Some(context) {
+    let descriptors = context.open_files.keys().collect()
+    for fd in descriptors {
+      ignore(context.close_fd(fd))
+    }
+  }
+  self.values.clear()
+}
+
+///|
+fn Context::progress(self : Context) -> Unit raise {
+  (self.poll)()
+  self.runtime.process.pump()
+  self.runtime.async_host.refresh()
+}

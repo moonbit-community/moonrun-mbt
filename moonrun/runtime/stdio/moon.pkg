@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/cmp",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/async_sys" @sys,
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  supported_targets: "native",
+)

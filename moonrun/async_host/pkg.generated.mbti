@@ -1,0 +1,110 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/async_host"
+
+import {
+  "moonbit-community/moonrun/async_host/tls",
+  "moonbit-community/moonrun/async_sys",
+  "moonbit-community/moonrun/process",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/handles",
+  "moonbit-community/moonrun/runtime/stdio",
+  "moonbit-community/moonrun/sqlite",
+  "moonbitlang/core/set",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct AddrInfo {
+  address : Bytes
+  next : Int64
+}
+
+pub(all) struct AsyncHost {
+  tls_connections : Map[Int64, @tls.Connection]
+  handles : @handles.Handles
+  stdio : @stdio.Stdio
+  buffers : Map[Int64, FixedArray[Byte]]
+  buses : Map[Int64, @async_sys.EventBus]
+  fds : Map[Int64, @resource.Resource]
+  stdio_handles : Map[Int32, Int64]
+  jobs : Map[Int64, Job]
+  workers : Map[Int64, Worker]
+  io_results : Map[Int64, @resource.IoResult]
+  address_info : Map[Int64, AddrInfo]
+  accepting : @set.Set[Int64]
+  mut pool : ThreadPool?
+  mut shutting_down : Bool
+  signals : @set.Set[Int32]
+  signal_waiters : Map[Int64, SignalWaiter]
+  mut signal_enabled : Bool
+  mut termination_signal : Int32?
+  mut current_bus : Int64?
+  mut async_errno : Int32
+}
+pub fn AsyncHost::AsyncHost(@handles.Handles, @stdio.Stdio) -> Self
+pub fn AsyncHost::addrinfo_result(Self, Int64) -> Int64 raise @async_sys.HostError
+pub fn AsyncHost::close(Self) -> Unit
+pub fn AsyncHost::deliver_signal(Self, Int32) -> Bool raise @async_sys.HostError
+pub fn AsyncHost::destroy_thread_pool(Self) -> Unit
+pub fn AsyncHost::fetch_completion(Self, Int32) -> Array[Int32] raise
+pub fn AsyncHost::initialize_thread_pool(Self, Int64) -> Int64 raise @async_sys.HostError
+pub fn AsyncHost::new_job(Self, () -> @resource.Task raise, cleanup? : () -> Unit, sqlite? : @sqlite.Job) -> Int64
+pub fn AsyncHost::new_spawn_job(Self, @process.HostProcess, @process.SpawnOptions) -> Int64
+pub fn AsyncHost::open_job_fd(Self, Int64) -> Int64 raise @async_sys.HostError
+pub fn AsyncHost::realpath_result(Self, Int64) -> Int64 raise @async_sys.HostError
+pub fn AsyncHost::refresh(Self) -> Unit raise
+pub fn AsyncHost::spawn_job_result(Self, @process.HostProcess, Int64) -> Int64 raise @async_sys.OSError
+pub fn AsyncHost::spawn_worker(Self, Int32, Job, @resource.Resource?) -> Int64 raise
+pub fn AsyncHost::start_io(Self, @resource.IoResult, Int64, Int64, (@resource.Resource) -> @resource.Task raise) -> Int32 raise
+pub fn AsyncHost::start_worker(Self, Worker, Int32, Job) -> Unit raise
+
+pub struct Job {
+  mut result : @resource.JobResult?
+  mut running : Bool
+  spawn : @process.SpawnOptions?
+  sqlite : @sqlite.Job?
+  // private fields
+}
+pub fn Job::dispose(Self) -> Unit
+pub fn Job::run_inline(Self, poll? : () -> Unit raise) -> Unit raise
+
+pub(all) enum PublishedResult {
+  OpenedFile(Int64)
+  ResolvedAddresses(Int64)
+  SpawnedProcess(Int64)
+  BorrowedBuffer(Int64)
+}
+
+pub(all) struct SignalWaiter {
+  interests : @set.Set[Int32]
+  write : Int32
+  mut signal : Int32?
+}
+
+pub struct ThreadPool {
+  bus : @async_sys.EventBus
+  source : Int64
+  read : Int32
+  write : Int32
+  mut closed : Bool
+  // private fields
+}
+pub fn ThreadPool::close(Self) -> Unit
+pub fn ThreadPool::notify(Self, Int32) -> Unit raise @async_sys.HostError
+
+pub struct Worker {
+  mut task : @async_sys.Worker?
+  mut done : Bool
+  completion : @resource.Resource?
+  mut detached : Bool
+  // private fields
+}
+pub fn Worker::close(Self) -> Unit
+pub fn Worker::detach(Self) -> Unit
+
+// Type aliases
+
+// Traits

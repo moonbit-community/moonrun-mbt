@@ -1,0 +1,17 @@
+import {
+  "moonbitlang/core/env",
+  "moonbit-community/moonrun/runtime/environment",
+  "moonbitlang/core/json",
+  "moonbit-community/moonrun/async_sys/jobs" @native_jobs,
+  "moonbitlang/x/path",
+  "moonbitlang/core/string",
+  "moonbit-community/moonrun/async_sys" @sys,
+  "moonbit-community/toml",
+  "moonbitlang/core/encoding/utf8",
+  "moonbit-community/moonrun/runtime/working_directory",
+  "moonbit-community/yaml",
+}
+
+options(
+  supported_targets: "native",
+)

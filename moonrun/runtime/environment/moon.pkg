@@ -1,0 +1,7 @@
+import {
+  "moonbit-community/moonrun/async_sys" @sys,
+}
+
+options(
+  supported_targets: "native",
+)

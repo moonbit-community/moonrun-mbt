@@ -1,0 +1,99 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/sqlite"
+
+import {
+  "moonbit-community/moonrun-sqlite3",
+  "moonbit-community/moonrun/filesystem",
+  "moonbit-community/moonrun/resource",
+  "moonbit-community/moonrun/runtime/handles",
+}
+
+// Values
+
+// Errors
+pub(all) suberror SqliteError {
+  InvalidHandle
+  Fault
+  Overflow
+}
+
+// Types and methods
+pub struct Database {
+  pointer : @moonrun-sqlite3.Sqlite3
+  executor : @moonrun-sqlite3.Sqlite3Executor
+  ready : Bool
+  mut mutex : Int64?
+  mut depth : Int32
+  mut leases : Int32
+}
+
+pub struct HostSqlite {
+  filesystem : @filesystem.HostFs
+  handles : @handles.Handles
+  databases : Map[Int64, Database]
+  statements : Map[Int64, Statement]
+  mutexes : Map[Int64, Database]
+}
+pub fn HostSqlite::HostSqlite(@filesystem.HostFs, @handles.Handles) -> Self
+pub fn HostSqlite::bind_blob(Self, Int64, Int32, Bytes) -> Int32 raise SqliteError
+pub fn HostSqlite::bind_double(Self, Int64, Int32, Double) -> Int32 raise SqliteError
+pub fn HostSqlite::bind_int64(Self, Int64, Int32, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::bind_null(Self, Int64, Int32) -> Int32 raise SqliteError
+pub fn HostSqlite::bind_text(Self, Int64, Int32, String) -> Int32 raise SqliteError
+pub fn HostSqlite::changes64(Self, Int64) -> Int64 raise SqliteError
+pub fn HostSqlite::clear_bindings(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::close(Self) -> Unit
+pub fn HostSqlite::close_database(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::column_blob(Self, Int64, Int32) -> Bytes raise SqliteError
+pub fn HostSqlite::column_count(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::column_double(Self, Int64, Int32) -> Double raise SqliteError
+pub fn HostSqlite::column_int64(Self, Int64, Int32) -> Int64 raise SqliteError
+pub fn HostSqlite::column_name(Self, Int64, Int32) -> String? raise SqliteError
+pub fn HostSqlite::column_text(Self, Int64, Int32) -> String raise SqliteError
+pub fn HostSqlite::column_type(Self, Int64, Int32) -> Int32 raise SqliteError
+pub fn HostSqlite::database(Self, Int64) -> Database raise SqliteError
+pub fn HostSqlite::db_mutex(Self, Int64) -> Int64 raise SqliteError
+pub fn HostSqlite::errcode(Self, Int64, Bool) -> Int32 raise SqliteError
+pub fn HostSqlite::errmsg(Self, Int64) -> String raise SqliteError
+pub fn HostSqlite::finalize(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::make_finalize_job(Self, Int64, Int64) -> Job raise SqliteError
+pub fn HostSqlite::make_open_job(Self, Bytes, Int32) -> Job
+pub fn HostSqlite::make_prepare_job(Self, Int64, String) -> Job raise SqliteError
+pub fn HostSqlite::make_step_job(Self, Int64, Int64) -> Job raise SqliteError
+pub fn HostSqlite::mutex_enter(Self, Int64) -> Unit raise SqliteError
+pub fn HostSqlite::mutex_leave(Self, Int64) -> Unit raise SqliteError
+pub fn HostSqlite::open_v2(Self, Bytes, Int32, Int64) -> (Int32, Int64) raise
+pub fn HostSqlite::prepare(Self, Int64, String) -> (Int32, Int64, Int32) raise SqliteError
+pub fn HostSqlite::release_entered_mutexes(Self) -> Unit
+pub fn HostSqlite::reset(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::statement(Self, Int64) -> Statement raise SqliteError
+pub fn HostSqlite::step(Self, Int64) -> Int32 raise SqliteError
+pub fn HostSqlite::take_job_handle(Self, Job) -> Int64 raise SqliteError
+
+pub struct Job {
+  // private fields
+}
+pub fn Job::close(Self) -> Unit
+pub fn Job::discard(Self) -> Self? raise SqliteError
+pub fn Job::outcome(Self) -> Outcome raise SqliteError
+pub fn Job::prepare(Self) -> @resource.Task raise
+
+pub struct Outcome {
+  code : Int32
+  extended : Int32
+  message : String
+  tail : Int32
+  changes : Int64?
+  // private fields
+}
+
+pub struct Statement {
+  pointer : @moonrun-sqlite3.Sqlite3Stmt
+  database : Database
+  mut leased : Bool
+  mut row : Bool
+}
+
+// Type aliases
+
+// Traits

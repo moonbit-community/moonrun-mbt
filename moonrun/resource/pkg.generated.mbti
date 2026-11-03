@@ -1,0 +1,95 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonbit-community/moonrun/resource"
+
+import {
+  "moonbit-community/moonrun/async_sys",
+}
+
+// Values
+pub fn result(@async_sys.Operation) -> JobResult
+
+// Errors
+
+// Types and methods
+pub(all) enum IoOperation {
+  Read
+  Write
+  Receive(Bytes)
+  Send(Bytes)
+  Connect(Bytes)
+  Accept(Int32)
+  WatchDirectory(FixedArray[Byte])
+}
+pub fn IoOperation::event(Self) -> Int32
+
+pub(all) struct IoResult {
+  operation : IoOperation
+  length : Int32
+  data : Bytes
+  position : Int64
+  flags : Int32
+  mut task : @async_sys.Worker?
+  mut work : Task?
+  mut resource : Resource?
+  mut result : JobResult?
+  mut pending : Bool
+  mut fd : Int64?
+  mut peer : Bytes?
+}
+
+pub(all) struct JobResult {
+  ret : Int32
+  errno : Int32
+  data : Bytes
+  mut opened : Resource?
+}
+
+pub(all) struct Resource {
+  owner : ResourceKind
+  append : Bool
+  guest_async : Bool
+  mut path : String?
+  // private fields
+}
+pub fn Resource::Resource(ResourceKind, append? : Bool, guest_async? : Bool, path? : String) -> Self
+pub fn Resource::native(Self) -> Int32
+pub fn Resource::new_socket(Int32) -> Self raise
+pub fn Resource::prepare_read(Self, Int32, Int64, flags? : Int32) -> Task raise
+pub fn Resource::prepare_write(Self, Bytes, Int64, flags? : Int32) -> Task raise
+pub fn Resource::read_job(Self, Int32, Int64, flags? : Int32) -> JobResult raise
+pub fn Resource::release(Self) -> Unit
+pub fn Resource::retain(Self) -> Unit
+pub fn Resource::write_job(Self, Bytes, Int64, flags? : Int32) -> JobResult raise
+
+pub(all) enum ResourceKind {
+  Pipe(Int32, Bool)
+  File(@async_sys.File)
+  Standard(Int32, Int32)
+  Socket(Socket)
+  Watcher(Watcher)
+}
+
+pub struct Socket {
+  fd : Int32
+  // private fields
+}
+pub fn Socket::close(Self) -> Unit
+
+pub struct Task {
+  operation : @async_sys.Operation
+  // private fields
+}
+pub fn Task::Task(@async_sys.Operation, publish? : () -> JobResult raise, cleanup? : () -> Unit) -> Self
+pub fn Task::close(Self) -> Unit
+pub fn Task::publish(Self) -> JobResult raise
+pub fn Task::ready(JobResult) -> Self
+pub fn Task::run(Self) -> JobResult raise
+
+pub(all) struct Watcher {
+  fd : Int32
+  files : Map[Int64, Int64]
+}
+
+// Type aliases
+
+// Traits
