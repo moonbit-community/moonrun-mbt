@@ -62,8 +62,9 @@ fn Context::wasi_read(
   let requested = ranges.fold(init=0L, (total, range) => {
     total + range.1.to_int64()
   })
+  let result_address = result.reinterpret_as_uint().to_int64()
   if requested == 0L {
-    memory.store_i32(result, 0)
+    memory.store_i32_at(result_address, 0)
     return [I32(0)]
   }
   let data = self.runtime.stdio.read_chunk(
@@ -81,6 +82,6 @@ fn Context::wasi_read(
       break
     }
   }
-  memory.store_i32(result, read)
+  memory.store_i32_at(result_address, read)
   [I32(0)]
 }

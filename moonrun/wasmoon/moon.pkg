@@ -9,7 +9,7 @@ import {
   "Milky2018/wasmoon_runtime/executor",
   "Milky2018/wasmoon/cmd/wasmoon/commands" @compiler,
   "Milky2018/wasmoon/jit",
-  "Milky2018/wasmoon/wast/jit" @jit_context,
+  "Milky2018/wasmoon/jit/execution" @jit_context,
   "moonbit-community/moonrun/filesystem",
   "moonbit-community/moonrun/filesystem/job" @fs_job,
   "moonbit-community/moonrun/async_sys/jobs" @native_jobs,

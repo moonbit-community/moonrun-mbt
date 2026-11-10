@@ -53,20 +53,8 @@ fn prepare_jit(
   let globals = @jit_context.init_jit_globals_from_store(
     instance, store, module_,
   )
-  @jit_context.init_elem_segments(
-    code,
-    module_,
-    instance,
-    store,
-    use_subtype_indirect_check=subtype_check,
-  )
-  @jit_context.init_bulk_segments(
-    code,
-    module_,
-    instance,
-    store,
-    use_subtype_indirect_check=subtype_check,
-  )
+  @jit_context.bind_instance_tables(instance, store, module_)
+  @jit_context.init_bulk_segments(code, module_, instance, store)
   @jit_context.JITModuleContext(
     module_,
     globals,

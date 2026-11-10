@@ -49,6 +49,6 @@ fn Context::wasi_write(
       }
     error => raise error
   }
-  memory.store_i32(result, written.to_int())
+  memory.store_i32_at(result.reinterpret_as_uint().to_int64(), written.to_int())
   [I32(0)]
 }

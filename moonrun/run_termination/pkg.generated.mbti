@@ -10,12 +10,13 @@ import {
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum RunOutcome {
   Completed
   Exited(Int32)
   Signaled(Int32)
   Trapped(String)
-} derive(Eq, @debug.Debug)
+}
 pub fn RunOutcome::equal(Self, Self) -> Bool
 pub fn RunOutcome::not_equal(Self, Self) -> Bool
 pub fn RunOutcome::to_repr(Self) -> @debug.Repr

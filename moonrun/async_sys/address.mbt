@@ -13,7 +13,8 @@
 // limitations under the License.
 
 ///|
-struct Addr(Bytes) derive(Eq, Compare, Hash)
+#derive(Eq, Compare, Hash)
+struct Addr(Bytes)
 
 ///|
 #cfg(target="native")
@@ -127,7 +128,8 @@ pub impl Debug for Addr with fn to_repr(self) {
 }
 
 ///|
-pub suberror InvalidAddr derive(Debug, ToJson)
+#derive(Debug, ToJson)
+pub suberror InvalidAddr
 
 ///|
 /// Parse a string into IPv4 or IPv6 address, format should be `ip:port` for IPv4 or `[ip]:port` for IPv6

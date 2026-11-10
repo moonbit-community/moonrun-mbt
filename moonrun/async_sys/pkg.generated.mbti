@@ -3,6 +3,7 @@ package "moonbit-community/moonrun/async_sys"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
   "moonbitlang/core/ref",
   "moonbitlang/core/set",
 }
@@ -307,9 +308,10 @@ pub(all) suberror HostError {
   Operation(String)
 }
 
-pub suberror InvalidAddr derive(ToJson, @debug.Debug)
+#derive(@debug.Debug, @json.ToJson)
+pub suberror InvalidAddr
 #deprecated
-pub fn InvalidAddr::to_json(Self) -> Json
+pub fn InvalidAddr::to_json(Self) -> @json.Json
 #deprecated
 pub fn InvalidAddr::to_repr(Self) -> @debug.Repr
 
@@ -332,7 +334,8 @@ pub impl Show for OSError
 pub impl @debug.Debug for OSError
 
 // Types and methods
-type Addr derive(Compare, Eq, Hash)
+#derive(Compare, Eq, Hash)
+type Addr
 #deprecated
 pub fn Addr::compare(Self, Self) -> Int32
 #deprecated

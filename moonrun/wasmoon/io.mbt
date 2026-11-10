@@ -43,8 +43,8 @@ fn Context::pipe_import(
           Pipe(write, false),
           guest_async=write_async,
         )
-        memory.store_i64(address.to_int(), read_handle)
-        memory.store_i64((address + 8L).to_int(), write_handle)
+        memory.store_i64_at(address, read_handle)
+        memory.store_i64_at(address + 8L, write_handle)
         [I32(0)]
       }
     }

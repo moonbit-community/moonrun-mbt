@@ -7,7 +7,9 @@ async test "ambient guest can query and signal a process created outside its run
     @native_process.spawn_orphan("/bin/sh", ["-c", "exec sleep 5"])
   }
   let mut reaped = false
-  defer (if !reaped { ignore(@native_process.wait_pid(pid)) })
+  defer (if !reaped {
+    @async.protect_from_cancel(() => ignore(@native_process.wait_pid(pid)))
+  })
   let source =
     #|(module
     #| (import "moonbitlang/async" "process/open_pid_handle" (func $open (param i32) (result i64)))

@@ -424,7 +424,7 @@ fn Context::process_import(
       }
       match status {
         Some(status) => {
-          memory.store_i32(pointer.to_int(), status)
+          memory.store_i32_at(pointer, status)
           [I32(0)]
         }
         None => [I32(-1)]
