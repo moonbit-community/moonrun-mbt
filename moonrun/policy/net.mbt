@@ -19,6 +19,13 @@ pub struct SocketRule {
 }
 
 ///|
+/// A DNS result grants access only within the matching rule group.
+pub struct ResolvedConnectRule {
+  priv group : Int32
+  priv rule : SocketRule
+}
+
+///|
 pub fn dns_name(text : StringView) -> String {
   let text = text.trim()
   let mut end = text.length()
@@ -153,42 +160,34 @@ fn SocketRule::allows_lookup(self : SocketRule, name : String) -> Bool {
 }
 
 ///|
-fn DnsRule::text(self : DnsRule) -> String {
-  match self {
-    Any => "*"
-    Exact(name) => name
-    Subdomain(name) => "*.\{name}"
-  }
-}
-
-///|
-fn SocketRule::text(self : SocketRule) -> String {
-  let host = match self.host {
-    Any => "*"
-    Name(pattern) => pattern.text()
-    Ip(address) => {
-      let text = address.to_string()
-      text[:text.rev_find(":").unwrap()].to_owned()
-    }
-  }
-  host + ":" + self.port.map(port => port.to_string()).unwrap_or("*")
-}
-
-///|
 pub fn Policy::allows_socket(
   self : Policy,
   bind : Bool,
   ip : @sys.Addr,
   port : Int32,
+  resolved~ : ArrayView[ResolvedConnectRule] = [],
 ) -> Bool {
-  let rules = if bind { self.bind } else { self.connect }
-  rules.any(rule => rule.matches(ip, port))
+  for index, group in self.groups {
+    let rules = if bind { group.bind } else { group.connect }
+    if !rules.any(rule => rule.matches(ip, port)) &&
+      (
+        bind ||
+        !resolved.any(grant => {
+          grant.group == index && grant.rule.matches(ip, port)
+        })
+      ) {
+      return false
+    }
+  }
+  true
 }
 
 ///|
 pub fn Policy::allows_lookup(self : Policy, name : String) -> Bool {
-  self.dns.any(rule => rule.matches(name)) ||
-  self.connect.any(rule => rule.allows_lookup(name))
+  self.groups.all(group => {
+    group.dns.any(rule => rule.matches(name)) ||
+    group.connect.any(rule => rule.allows_lookup(name))
+  })
 }
 
 ///|
@@ -196,12 +195,17 @@ pub fn Policy::resolved_connect_rules(
   self : Policy,
   name : String,
   ip : @sys.Addr,
-) -> Array[SocketRule] {
-  self.connect.filter_map(rule => {
-    if rule.host is Name(pattern) && pattern.matches(name) {
-      Some({ host: Ip(ip), port: rule.port, })
-    } else {
-      None
+) -> Array[ResolvedConnectRule] {
+  let resolved = []
+  for index, group in self.groups {
+    for rule in group.connect {
+      if rule.host is Name(pattern) && pattern.matches(name) {
+        resolved.push({
+          group: index,
+          rule: { host: Ip(ip), port: rule.port, },
+        })
+      }
     }
-  })
+  }
+  resolved
 }

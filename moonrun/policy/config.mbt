@@ -2,16 +2,21 @@
 /// Construction-time policy. Supplying any policy enables deny-by-default
 /// authorization; environment provisioning is applied independently per run.
 pub struct Policy {
-  priv read : Array[String]
-  priv write : Array[String]
-  priv dns : Array[DnsRule]
-  priv connect : Array[SocketRule]
-  priv bind : Array[SocketRule]
+  priv groups : Array[RuleGroup]
   priv from_host : Array[String]
   priv required_from_host : Array[String]
   priv set : Map[String, String]
-  priv spawn : Bool
-  priv programs : Array[ProcessRule]
+}
+
+///|
+priv struct RuleGroup {
+  read : Array[String]
+  write : Array[String]
+  dns : Array[DnsRule]
+  connect : Array[SocketRule]
+  bind : Array[SocketRule]
+  spawn : Bool
+  programs : Array[ProcessRule]
 }
 
 ///|
@@ -144,40 +149,21 @@ fn Policy::from_value(value : Json, source_dir : String) -> Policy raise {
     raise Failure("process.spawn and process.allow cannot be used together")
   }
   let programs = rules.map(value => {
-    let fields = policy_fields(value, ["program", "args_prefix"])
-    guard fields.get("program") is Some(String(program)) &&
-      !program.is_empty() &&
-      !program.contains_char('\u0000') else {
-      raise Failure("process program must not be empty or contain NUL")
-    }
-    let args = policy_strings(fields.get("args_prefix"))
-    guard args.all(arg => !arg.contains_char('\u0000')) else {
-      raise Failure("args_prefix must not contain NUL")
-    }
-    let lower = ascii_lower(program)
-    let command = if lower.has_suffix(".exe") || lower.has_suffix(".com") {
-      program
-    } else {
-      program + ".exe"
-    }
-    let windows_prefix = [
-      quote_windows_arg(command),
-      ..args.map(quote_windows_arg),
-    ].join(" ")
-    ProcessRule::{ program, args, windows_prefix, }
+    ProcessRule::from_fields(policy_fields(value, ["program", "args_prefix"]))
   })
   {
-    read,
-    write,
-    dns,
-    connect,
-    bind,
+    groups: [{ read, write, dns, connect, bind, spawn, programs, }],
     from_host,
     required_from_host,
     set,
-    spawn,
-    programs,
   }
+}
+
+///|
+/// Require both policies to authorize each operation. Only the child policy
+/// provisions its environment.
+pub fn Policy::intersect(self : Policy, child : Policy) -> Policy {
+  { ..child, groups: [..self.groups, ..child.groups], }
 }
 
 ///|
@@ -210,24 +196,4 @@ pub fn Policy::environment(
     result.remove(key)
   }
   result
-}
-
-///|
-pub fn Policy::inherited_json(self : Policy) -> String {
-  let value : Json = {
-    "fs": { "read": self.read, "write": self.write },
-    "net": {
-      "dns": self.dns.map(rule => rule.text()),
-      "connect": self.connect.map(rule => rule.text()),
-      "bind": self.bind.map(rule => rule.text()),
-    },
-    "env": { "from_host": ["*"] },
-    "process": {
-      "spawn": self.spawn,
-      "allow": self.programs.map(rule => {
-        ({ "program": rule.program, "args_prefix": rule.args } : Json)
-      }),
-    },
-  }
-  value.stringify()
 }

@@ -8,6 +8,7 @@ import {
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbit-community/toml",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/encoding/utf16",
   "moonbit-community/moonrun/runtime/working_directory",
   "moonbit-community/yaml",
 }

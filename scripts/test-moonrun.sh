@@ -95,17 +95,24 @@ for target in "${targets[@]}"; do
     program="$fixtures/_build/$target/debug/build/async_process_output/async_process_output.wasm"
     "$PWD/_build/native/release/build/moonbit-community/moonrun/acceptance/acceptance.exe" "$program" process-output
     program="$fixtures/_build/$target/debug/build/async_policy/async_policy.wasm"
-    cp "$runner" "$scratch/moonx.exe"
-    printf '%s\n' '{"env":{"from_host":["*"]},"process":{"spawn":true}}' > "$scratch/parent-policy.json"
-    printf '%s\n' '[env]' 'from_host = ["*"]' '[process]' 'spawn = true' > "$scratch/parent-policy.toml"
-    printf '%s\n' '// policy:' '//   env:' '//     from_host: ["*"]' '//   process:' '//     spawn: true' '///|' 'fn main {}' > "$scratch/parent-policy.mbtx"
+    official="$(command -v moonrun)"
+    printf '%s\n' '{"fs":{"read":["."]},"env":{"from_host":["*"]},"process":{"spawn":true}}' > "$scratch/parent-policy.json"
+    printf '%s\n' '[fs]' 'read = ["."]' '[env]' 'from_host = ["*"]' '[process]' 'spawn = true' > "$scratch/parent-policy.toml"
+    printf '%s\n' '// policy:' '//   fs:' '//     read: ["."]' '//   env:' '//     from_host: ["*"]' '//   process:' '//     spawn: true' '///|' 'fn main {}' > "$scratch/parent-policy.mbtx"
     printf '%s\n' '{"fs":{"read":["*"],"write":["*"]},"process":{"spawn":true}}' > "$scratch/child-policy.json"
-    for parent in "$runner" moonrun; do
-      for format in json toml mbtx; do
-        "$parent" --policy "$scratch/parent-policy.$format" "$program" "$scratch/moonx.exe" "$program" "$scratch/child-policy.json" "$scratch/forbidden"
+    for parent in "$runner" "$official"; do
+      for child in "$runner" "$official"; do
+        cp "$child" "$scratch/moonx.exe"
+        for format in json toml mbtx; do
+          "$parent" --policy "$scratch/parent-policy.$format" "$program" "$scratch/moonx.exe" "$program" "$scratch/child-policy.json" "$scratch/forbidden"
+        done
       done
     done
     test ! -e "$scratch/forbidden"
+    printf '%s\n' '{"fs":{"write":["*"]},"process":{"spawn":true}}' > "$scratch/writable-parent.json"
+    cp "$runner" "$scratch/moonx.exe"
+    "$runner" --policy "$scratch/writable-parent.json" "$program" "$scratch/moonx.exe" "$program" "$scratch/parent-policy.json" "$scratch/forbidden-by-child"
+    test ! -e "$scratch/forbidden-by-child"
     program="$fixtures/_build/$target/debug/build/async_orphan/async_orphan.wasm"
     "$PWD/_build/native/release/build/moonbit-community/moonrun/acceptance/acceptance.exe" "$program" orphan
 

@@ -23,13 +23,18 @@ pub struct Policy {
 pub fn Policy::allows_lookup(Self, String) -> Bool
 pub fn Policy::allows_path(Self, String, read~ : Bool, write~ : Bool) -> Bool
 pub fn Policy::allows_process(Self, String, Array[String]) -> Bool
-pub fn Policy::allows_socket(Self, Bool, @async_sys.Addr, Int32) -> Bool
+pub fn Policy::allows_socket(Self, Bool, @async_sys.Addr, Int32, resolved? : ArrayView[ResolvedConnectRule]) -> Bool
 pub fn Policy::environment(Self, Map[String, String]) -> Map[String, String] raise
 pub fn Policy::from_inherited_handle(String) -> Self raise
 pub fn Policy::from_json(String, source_dir? : String) -> Self raise
-pub fn Policy::inherited_json(Self) -> String
+pub fn Policy::inherited_json(Self) -> String raise
+pub fn Policy::intersect(Self, Self) -> Self
 pub fn Policy::load_file(String, source_dir? : String) -> Self raise
-pub fn Policy::resolved_connect_rules(Self, String, @async_sys.Addr) -> Array[SocketRule]
+pub fn Policy::resolved_connect_rules(Self, String, @async_sys.Addr) -> Array[ResolvedConnectRule]
+
+pub struct ResolvedConnectRule {
+  // private fields
+}
 
 pub struct SocketRule {
   // private fields

@@ -35,5 +35,5 @@ pub fn Policy::from_inherited_handle(token : String) -> Policy raise {
   if result.ret < 0 {
     raise @sys.OSError(result.errno, context="inherited policy read")
   }
-  Policy::from_json(@utf8.decode(result.data))
+  Policy::from_inherited_json(@utf8.decode(result.data))
 }

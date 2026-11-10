@@ -29,16 +29,16 @@ pub fn policy_path(path : String, entry : Bool) -> String? {
 
 ///|
 fn policy_root_contains(roots : Array[String], path : String) -> Bool {
+  let separator = @path.sep.to_string()
   roots.any(root => {
     root == "*" ||
     path == root ||
     path.has_prefix(
-      root +
-      (if root.has_suffix("/") || root.has_suffix("\\") {
-        ""
+      if root.has_suffix(separator) {
+        root
       } else {
-        @path.sep.to_string()
-      }),
+        root + separator
+      },
     )
   })
 }
@@ -50,6 +50,8 @@ pub fn Policy::allows_path(
   read~ : Bool,
   write~ : Bool,
 ) -> Bool {
-  (!read || policy_root_contains(self.read, path)) &&
-  (!write || policy_root_contains(self.write, path))
+  self.groups.all(group => {
+    (!read || policy_root_contains(group.read, path)) &&
+    (!write || policy_root_contains(group.write, path))
+  })
 }

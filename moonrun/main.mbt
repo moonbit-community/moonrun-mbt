@@ -119,16 +119,13 @@ fn main raise {
     return
   }
   let code = try {
-    let policy = match inherited_policy {
-      Some(policy) => Some(policy)
-      None =>
-        match policy_path {
-          Some(path) =>
-            Some(
-              @runtime.Policy::load_file(path, source_dir?=policy_source_dir),
-            )
-          None => None
-        }
+    let selected_policy = policy_path.map(path => {
+      @runtime.Policy::load_file(path, source_dir?=policy_source_dir)
+    })
+    let policy = match (inherited_policy, selected_policy) {
+      (Some(parent), Some(child)) => Some(parent.intersect(child))
+      (Some(policy), None) | (None, Some(policy)) => Some(policy)
+      (None, None) => None
     }
     let program = @runtime.Module::load_file(path)
     match

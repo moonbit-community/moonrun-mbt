@@ -7,8 +7,12 @@ fn HostNetwork::socket_allowed(
   guard self.policy is Some(policy) else { return true }
   let address = @sys.decode_address(bytes)
   let ip = @policy.address_ip(address) catch { _ => raise @sys.Invalid }
-  policy.allows_socket(bind, ip, address.port()) ||
-  (!bind && self.resolved_connect.any(rule => rule.matches(ip, address.port())))
+  policy.allows_socket(
+    bind,
+    ip,
+    address.port(),
+    resolved=self.resolved_connect[:],
+  )
 }
 
 ///|
