@@ -1,14 +1,13 @@
 import {
   "moonbitlang/core/cmp",
   "moonbit-community/moonrun/runtime/environment",
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
   "moonbit-community/moonrun/policy",
   "moonbit-community/moonrun/resource",
   "moonbit-community/moonrun/runtime/stdio",
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbitlang/core/encoding/utf16",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/x/path/win32" @winpath,
   "moonbit-community/moonrun/runtime/working_directory",
 }
 

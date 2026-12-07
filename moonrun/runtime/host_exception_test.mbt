@@ -56,26 +56,3 @@ test "guest traps remain uncatchable after enabling host exceptions" {
   )
   assert_eq(program.run(no_stack_trace=true), Trapped("unreachable"))
 }
-
-///|
-test "uncaught host exceptions retain their diagnostic after cooperative resumes" {
-  let program = compile(
-    (
-      #|(module
-      #| (import "ffi-bytes" "new" (func $new (param i32) (result externref)))
-      #| (func (export "_start") (local $n i32)
-      #|   i32.const 10000000 local.set $n
-      #|   (loop $again
-      #|     local.get $n i32.const 1 i32.sub local.tee $n br_if $again)
-      #|   i32.const -1 call $new drop))
-    ),
-  )
-  let polls = Ref(0)
-  let control = @runtime.RunControl(poll=() => {
-    polls.val += 1
-    None
-  })
-  assert_eq(program.run(control~), Trapped("out of bounds array access"))
-  // There is one host call; extra polls require cooperative guest progress.
-  assert_true(polls.val > 1)
-}

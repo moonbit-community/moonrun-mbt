@@ -1,4 +1,26 @@
 ///|
+pub fn AsyncHost::notify_signal_subscriptions(self : AsyncHost) -> Unit {
+  guard self.on_subscriptions is Some(notify) else { return }
+  let signals = Set([])
+  if self.signal_enabled &&
+    self.pool is Some(pool) &&
+    !pool.closed &&
+    !pool.bus.closed {
+    for signal in self.signals {
+      signals.insert(signal)
+    }
+  }
+  for _, waiter in self.signal_waiters {
+    if waiter.signal is None {
+      for signal in waiter.interests {
+        signals.insert(signal)
+      }
+    }
+  }
+  notify(signals)
+}
+
+///|
 pub fn AsyncHost::deliver_signal(
   self : AsyncHost,
   signal : Int32,
@@ -13,6 +35,7 @@ pub fn AsyncHost::deliver_signal(
         if @sys.write_guest_pipe(waiter.write, data, 4) != 4 {
           raise @sys.Operation("failed to deliver signal")
         }
+        self.notify_signal_subscriptions()
         return true
       }
     }

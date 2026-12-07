@@ -61,7 +61,7 @@ async fn main {
   }
   if @env.args().get(2) == Some("orphan") {
     let directory = @fs.tmpdir(prefix="moonrun-orphan-")
-    defer @fs.rmdir(directory, recursive=true) |> ignore
+    defer @fs.remove(directory, recursive=true)
     let path = directory + "/result"
     assert_eq(program.run(args=[path]), Completed)
     @async.with_timeout(5000, () => {
@@ -69,7 +69,7 @@ async fn main {
         @async.sleep(10)
       }
     })
-    assert_eq(@fs.read_file(path).text().trim().to_owned(), "orphan")
+    assert_eq(@fs.read_text(path).trim().to_owned(), "orphan")
     println("orphan outlived embedded guest")
     return
   }
@@ -116,7 +116,11 @@ async fn main {
       stdout=bytes => output.push_iter(bytes.iter()),
       stderr=bytes => errors.push_iter(bytes.iter()),
     )
-    assert_eq(outcome, Completed)
+    assert_eq(
+      outcome,
+      Completed,
+      msg=@utf8.decode_lossy(Bytes::from_array(errors)),
+    )
     assert_eq(
       Bytes::from_array(output),
       if process {
@@ -190,7 +194,7 @@ async fn check_cancellation(program : @runtime.Module) -> Unit {
     connection.close()
     raise Failure("cancelled guest left its listener open")
   } catch {
-    @os_error.OSError(_, ..) as error if error.is_ECONNREFUSED() => ()
+    @os_error.OsError(ConnectionRefused, ..) => ()
     error => raise error
   }
 }

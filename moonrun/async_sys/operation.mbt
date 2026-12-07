@@ -72,6 +72,7 @@ pub fn path_job(
 ///|
 #borrow(path)
 extern "C" fn open_operation(
+  parent : Fd,
   path : Bytes,
   length : Int32,
   access : Int32,
@@ -93,9 +94,11 @@ pub fn open_job(
   mode : Int32,
   request : Int32,
   capacity : Int32,
+  parent~ : Fd = invalid_native_fd(),
 ) -> Operation raise {
   let path = os_path(path)
   open_operation(
+    parent,
     path,
     path.length(),
     access,
@@ -106,6 +109,20 @@ pub fn open_job(
     request,
     capacity,
   )
+}
+
+///|
+#borrow(path)
+extern "C" fn remove_at_operation(
+  parent : Fd,
+  path : Bytes,
+  length : Int32,
+) -> Operation = "moonrun_operation_removeat"
+
+///|
+pub fn remove_at_job(parent : Fd, path : String) -> Operation raise {
+  let path = os_path(path)
+  remove_at_operation(parent, path, path.length())
 }
 
 ///|
@@ -176,6 +193,7 @@ extern "C" fn io_operation(
   socket : Bool,
   flags : Int32,
   position : Int64,
+  console : Bool,
 ) -> Operation = "moonrun_operation_io"
 
 ///|
@@ -186,7 +204,7 @@ pub fn read_job(
   socket~ : Bool = false,
   flags~ : Int32 = 0,
 ) -> Operation {
-  io_operation(fd, b"", length, true, socket, flags, position)
+  io_operation(fd, b"", length, true, socket, flags, position, false)
 }
 
 ///|
@@ -197,7 +215,17 @@ pub fn write_job(
   socket~ : Bool = false,
   flags~ : Int32 = 0,
 ) -> Operation {
-  io_operation(fd, data, data.length(), false, socket, flags, position)
+  io_operation(fd, data, data.length(), false, socket, flags, position, false)
+}
+
+///|
+pub fn read_console_job(fd : Fd, byte_length : Int32) -> Operation {
+  io_operation(fd, b"", byte_length, true, false, 0, -1L, true)
+}
+
+///|
+pub fn write_console_job(fd : Fd, data : Bytes) -> Operation {
+  io_operation(fd, data, data.length(), false, false, 0, -1L, true)
 }
 
 ///|

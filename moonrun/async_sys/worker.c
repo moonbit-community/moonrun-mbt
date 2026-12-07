@@ -501,9 +501,34 @@ static int32_t owned_io_worker(void *pointer, int32_t *error) {
 #endif
   }
 }
+static int32_t owned_console_io_worker(void *pointer, int32_t *error) {
+#ifdef _WIN32
+  struct owned_io_job *job = pointer;
+  DWORD units = 0;
+  if (moonrun_native_enter_cancellable_region(current_worker)) {
+    moonrun_native_leave_cancellable_region(current_worker);
+    *error = ERROR_OPERATION_ABORTED;
+    return -1;
+  }
+  BOOL ok = job->reading
+    ? ReadConsoleW(job->fd, job->buffer, job->length / 2, &units, NULL)
+    : WriteConsoleW(job->fd, job->buffer, job->length / 2, &units, NULL);
+  DWORD code = ok ? ERROR_SUCCESS : GetLastError();
+  moonrun_native_leave_cancellable_region(current_worker);
+  if (ok) return (int32_t)units;
+  if (job->reading && (code == ERROR_HANDLE_EOF || code == ERROR_BROKEN_PIPE)) return 0;
+  *error = (int32_t)code;
+#else
+  (void)pointer;
+  *error = ENOSYS;
+#endif
+  return -1;
+}
+
 MOONBIT_FFI_EXPORT void *moonrun_operation_io(HANDLE fd, unsigned char *data, int length,
-    int reading, int socket, int flags, int64_t position) {
-  struct owned_io_job *job = moonrun_native_make_job(sizeof(*job), free_owned_io_job, owned_io_worker, NULL);
+    int reading, int socket, int flags, int64_t position, int console) {
+  struct owned_io_job *job = moonrun_native_make_job(sizeof(*job), free_owned_io_job,
+      console ? owned_console_io_worker : owned_io_worker, NULL);
   job->fd = fd; job->file_lock = NULL; job->length = length; job->reading = reading;
   job->socket = socket; job->flags = flags; job->position = position;
 #ifdef MSG_NOSIGNAL
@@ -512,7 +537,8 @@ MOONBIT_FFI_EXPORT void *moonrun_operation_io(HANDLE fd, unsigned char *data, in
   job->buffer = calloc(length ? length : 1, 1);
   if (!job->buffer) abort();
   if (!reading && length) memcpy(job->buffer, data, length);
-  return moonrun_operation_wrap(job, job->buffer, reading ? length : 0, reading ? 20 : 21);
+  return moonrun_operation_wrap(job, job->buffer, reading ? length : 0,
+      !reading ? 21 : console ? MOONRUN_CONSOLE_READ : 20);
 }
 MOONBIT_FFI_EXPORT void *moonrun_operation_sleep(int milliseconds) {
   return moonrun_operation_wrap(moonrun_native_make_sleep_job(milliseconds), NULL, 0, 22);

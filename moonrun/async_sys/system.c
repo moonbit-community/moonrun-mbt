@@ -19,6 +19,49 @@ typedef HANDLE native_fd;
 #include <net/if.h>
 typedef int native_fd;
 #endif
+#ifndef _WIN32
+#include <limits.h>
+#include <stdio.h>
+#endif
+// Resolve a live directory handle for path-based policy checks.
+MOONBIT_FFI_EXPORT moonbit_bytes_t moonrun_directory_path(native_fd fd, int32_t *error) {
+  *error = 0;
+#ifdef _WIN32
+  DWORD capacity = GetFinalPathNameByHandleW(fd, NULL, 0, FILE_NAME_NORMALIZED);
+  if (capacity) {
+    WCHAR *path = malloc((size_t)capacity * sizeof(WCHAR));
+    if (!path) abort();
+    DWORD n = GetFinalPathNameByHandleW(fd, path, capacity, FILE_NAME_NORMALIZED);
+    if (n && n < capacity) {
+      moonbit_bytes_t result = moonbit_make_bytes((int)n * 2, 0);
+      memcpy(result, path, (size_t)n * 2);
+      free(path);
+      return result;
+    }
+    *error = n ? ERROR_INSUFFICIENT_BUFFER : GetLastError();
+    free(path);
+  } else *error = GetLastError();
+#else
+  char path[PATH_MAX];
+#ifdef __APPLE__
+  ssize_t n = fcntl(fd, F_GETPATH, path) == 0 ? (ssize_t)strlen(path) : -1;
+#else
+  char link[64];
+  snprintf(link, sizeof(link), "/proc/self/fd/%d", fd);
+  ssize_t n = readlink(link, path, sizeof(path));
+
+  if (n == (ssize_t)sizeof(path)) errno = ENAMETOOLONG;
+#endif
+  if (n >= 0 && n < (ssize_t)sizeof(path)) {
+    moonbit_bytes_t result = moonbit_make_bytes((int)n, 0);
+    memcpy(result, path, n);
+    return result;
+  }
+  *error = errno;
+#endif
+  return moonbit_make_bytes(0, 0);
+}
+
 extern native_fd moonrun_native_open_sync(void *, int, int, int, int, int, int);
 MOONBIT_FFI_EXPORT native_fd moonrun_native_open(unsigned char *path, int access,
     int create, int append, int sync, int mode) {

@@ -13,7 +13,7 @@ import {
   "moonbit-community/moonrun/filesystem",
   "moonbit-community/moonrun/filesystem/job" @fs_job,
   "moonbit-community/moonrun/async_sys/jobs" @native_jobs,
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
   "moonbit-community/moonrun/process",
   "moonbit-community/moonrun/resource",
   "moonbit-community/moonrun/runtime/state",

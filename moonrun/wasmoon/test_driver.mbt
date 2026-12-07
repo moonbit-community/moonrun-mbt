@@ -7,10 +7,15 @@ fn Context::run_tests(
   selected : Array[(String, Array[(UInt32, UInt32)])],
   no_stack_trace : Bool,
 ) -> Unit raise {
+  let mut initialize = None
   let mut execute = None
   let mut finish = None
   for entry in instance.exports {
     if entry.desc is Func(index) {
+      if entry.name == "_initialize" ||
+        (entry.name == "_start" && initialize is None) {
+        initialize = Some(index)
+      }
       if entry.name == "moonbit_test_driver_internal_execute" {
         execute = Some(index)
       }
@@ -21,6 +26,9 @@ fn Context::run_tests(
   }
   guard execute is Some(execute) && finish is Some(finish) else {
     raise @vm.LinkErrorDetail("missing MoonBit test driver exports")
+  }
+  if initialize is Some(index) {
+    self.call(jit, store, instance, index, []) |> ignore
   }
   for (name, ranges) in selected {
     for (start, end) in ranges {

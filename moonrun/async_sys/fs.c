@@ -25,6 +25,8 @@
 
 #include <winsock2.h>
 #include <windows.h>
+#include <winternl.h>
+#pragma comment(lib, "ntdll.lib")
 #include <stddef.h>
 #include <stdio.h>
 
@@ -936,8 +938,26 @@ int32_t moonrun_native_statx_sync(
 }
 
 // ===== open job =====
+#ifdef _WIN32
+// NtCreateFile accepts a directory HANDLE as RootDirectory for relative names.
+static HANDLE open_relative(HANDLE parent, WCHAR *name, ACCESS_MASK access,
+    ULONG disposition, ULONG options) {
+  size_t units = wcslen(name);
+  if (units > 32767) { SetLastError(ERROR_FILENAME_EXCED_RANGE); return INVALID_HANDLE_VALUE; }
+  UNICODE_STRING path = {(USHORT)(units * 2), (USHORT)(units * 2), name};
+  OBJECT_ATTRIBUTES attrs;
+  InitializeObjectAttributes(&attrs, &path, OBJ_CASE_INSENSITIVE, parent, NULL);
+  HANDLE result;
+  IO_STATUS_BLOCK status;
+  NTSTATUS code = NtCreateFile(&result, access, &attrs, &status, NULL, FILE_ATTRIBUTE_NORMAL,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, disposition, options, NULL, 0);
+  if (!NT_SUCCESS(code)) { SetLastError(RtlNtStatusToDosError(code)); return INVALID_HANDLE_VALUE; }
+  return result;
+}
+#endif
 
-HANDLE moonrun_native_open_sync(
+static HANDLE native_open_at(
+  HANDLE parent,
   os_string_t filename,
   int32_t access_mode,
   int32_t is_async,
@@ -977,7 +997,14 @@ HANDLE moonrun_native_open_sync(
       return INVALID_HANDLE_VALUE;
     }
 
-    HANDLE result = CreateFileW(
+    HANDLE result;
+    if (parent != INVALID_HANDLE_VALUE) {
+      const ULONG dispositions[] = { FILE_OPEN, FILE_OVERWRITE, FILE_OPEN_IF, FILE_OVERWRITE_IF, FILE_CREATE };
+      ULONG options = (is_async ? 0 : FILE_SYNCHRONOUS_IO_NONALERT) |
+        (access_mode == 3 ? FILE_DIRECTORY_FILE : 0) | (sync_mode ? FILE_WRITE_THROUGH : 0);
+      result = open_relative(parent, filename, access_flag | SYNCHRONIZE,
+                             dispositions[create_mode], options);
+    } else result = CreateFileW(
       filename,
       access_flag, // desired access
       FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, // shared mode
@@ -993,7 +1020,7 @@ HANDLE moonrun_native_open_sync(
 
     // handle error
     int err = GetLastError();
-    if (err != ERROR_PIPE_BUSY)
+    if (parent != INVALID_HANDLE_VALUE || err != ERROR_PIPE_BUSY)
       return INVALID_HANDLE_VALUE;
 
     // We are trying to open a named pipe, but no pipe instance is available,
@@ -1035,14 +1062,21 @@ HANDLE moonrun_native_open_sync(
     return -1;
   }
 
-  int ret = open(filename, flags | O_CLOEXEC, permission);
+  int ret = openat(parent < 0 ? AT_FDCWD : parent, filename, flags | O_CLOEXEC |
+      (access_mode == 3 ? O_DIRECTORY : 0), permission);
   moonrun_native_leave_cancellable_region(worker);
   return ret;
 
 #endif
 }
 
+HANDLE moonrun_native_open_sync(os_string_t filename, int access, int is_async,
+    int create, int append, int sync_mode, int permission) {
+  return native_open_at((HANDLE)-1, filename, access, is_async, create, append, sync_mode, permission);
+}
+
 struct open_job {
+  HANDLE parent;
   os_string_t filename;
   int access_mode;
   int create_mode;
@@ -1064,8 +1098,8 @@ void free_open_job(struct open_job *job) {
 
 static
 int32_t open_job_worker(struct open_job *job, int32_t *err_out) {
-  job->result = moonrun_native_open_sync(
-    job->filename,
+  job->result = native_open_at(
+    job->parent, job->filename,
     job->access_mode,
     job->access_mode == 3, // only handles opened for `ReadDirectoryChangesW` need to be overlapped
     job->create_mode,
@@ -1113,6 +1147,7 @@ int32_t open_job_worker(struct open_job *job, int32_t *err_out) {
 
 MOONBIT_FFI_EXPORT
 struct open_job *moonrun_native_make_open_job(
+  HANDLE parent,
   os_string_t filename,
   int access_mode,
   int create_mode,
@@ -1124,6 +1159,7 @@ struct open_job *moonrun_native_make_open_job(
   int32_t stat_buf_len
 ) {
   struct open_job *job = MAKE_JOB(open, 0);
+  job->parent = parent;
   job->filename = filename;
   job->access_mode = access_mode;
   job->create_mode = create_mode;
@@ -1410,6 +1446,8 @@ int32_t moonrun_native_remove_sync(os_string_t path) {
 }
 
 struct remove_job {
+  HANDLE parent;
+  int at;
   os_string_t path;
 };
 
@@ -1420,6 +1458,35 @@ void free_remove_job(struct remove_job *job) {
 
 static
 int32_t remove_job_worker(struct remove_job *job, int32_t *err_out) {
+  if (job->at) {
+#ifdef _WIN32
+    HANDLE handle = job->parent == INVALID_HANDLE_VALUE
+      ? CreateFileW(job->path, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+          NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, NULL)
+      : open_relative(job->parent, job->path, DELETE | SYNCHRONIZE, FILE_OPEN,
+          FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT);
+    if (handle == INVALID_HANDLE_VALUE) { *err_out = GetLastError(); return -1; }
+    FILE_DISPOSITION_INFO disposition = {TRUE};
+    BOOL ok = SetFileInformationByHandle(handle, FileDispositionInfo, &disposition, sizeof(disposition));
+    if (!ok) *err_out = GetLastError();
+    CloseHandle(handle);
+    return ok ? 0 : -1;
+#else
+    int parent = job->parent < 0 ? AT_FDCWD : job->parent;
+    if (unlinkat(parent, job->path, 0) == 0) return 0;
+    int error = errno;
+#ifdef __APPLE__
+    if (error == EPERM) {
+#else
+    if (error == EISDIR) {
+#endif
+      if (unlinkat(parent, job->path, AT_REMOVEDIR) == 0) return 0;
+      if (errno != ENOTDIR) error = errno;
+    }
+    *err_out = error;
+    return -1;
+#endif
+  }
   if (moonrun_native_remove_sync(job->path) < 0) {
     *err_out = GetLastError();
     return -1;
@@ -1429,6 +1496,8 @@ int32_t remove_job_worker(struct remove_job *job, int32_t *err_out) {
 
 struct remove_job *moonrun_native_make_remove_job(os_string_t path) {
   struct remove_job *job = MAKE_JOB(remove, 0);
+  job->parent = (HANDLE)-1;
+  job->at = 0;
   job->path = path;
   return job;
 }
@@ -2150,9 +2219,10 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t moonrun_operation_buffer(moonrun_operation *o
     length = (int)strlen((char *)buffer) + 1;
 #endif
   }
-  if (operation->kind == 20) {
+  if (operation->kind == 20 || operation->kind == MOONRUN_CONSOLE_READ) {
     int count = moonrun_operation_ret(operation);
     length = count < 0 ? 0 : count;
+    if (operation->kind == MOONRUN_CONSOLE_READ) length *= 2;
   }
   moonbit_bytes_t out = moonbit_make_bytes(length, 0);
   if (length) memcpy(out, buffer, length);
@@ -2201,11 +2271,17 @@ MOONBIT_FFI_EXPORT void *moonrun_operation_path(int kind, unsigned char *first, 
   }
   return moonrun_operation_wrap(job, NULL, 0, kind);
 }
-MOONBIT_FFI_EXPORT void *moonrun_operation_open(unsigned char *path, int path_length,
+MOONBIT_FFI_EXPORT void *moonrun_operation_removeat(HANDLE parent, unsigned char *path, int length) {
+  struct remove_job *job = moonrun_native_make_remove_job((os_string_t)copy_input(path, length));
+  job->parent = parent;
+  job->at = 1;
+  return moonrun_operation_wrap(job, NULL, 0, 1);
+}
+MOONBIT_FFI_EXPORT void *moonrun_operation_open(HANDLE parent, unsigned char *path, int path_length,
     int access, int create, int append, int sync, int mode, int request, int capacity) {
   unsigned char *buffer = calloc(capacity ? capacity : 1, 1);
   if (!buffer) abort();
-  void *job = moonrun_native_make_open_job((os_string_t)copy_input(path, path_length),
+  void *job = moonrun_native_make_open_job(parent, (os_string_t)copy_input(path, path_length),
     access, create, append, sync, mode, request, buffer, capacity);
   return moonrun_operation_wrap(job, buffer, capacity, 10);
 }

@@ -1,6 +1,5 @@
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/stdio",
+  "moonbitlang/core/async/stdio",
 }
 
 pkgtype(kind: "executable")

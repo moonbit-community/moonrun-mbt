@@ -7,6 +7,7 @@ typedef HANDLE moonrun_fd;
 #else
 typedef int moonrun_fd;
 #endif
+enum { MOONRUN_CONSOLE_READ = 23 };
 typedef struct moonrun_operation {
   void *job;
   unsigned char *buffer;

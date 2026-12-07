@@ -66,7 +66,7 @@ pub fn HostFs::path_exists(self : HostFs, path : String) -> Bool raise {
 pub fn HostFs::remove_dir(self : HostFs, path : String) -> Unit raise {
   self.authorize_path(path, read=false, write=true, entry=true)
   let root_length = if @sys.platform is Windows {
-    @winpath.Path(path).root().length()
+    @working_directory.windows_root(path).length()
   } else if path.has_prefix("/") {
     1
   } else {

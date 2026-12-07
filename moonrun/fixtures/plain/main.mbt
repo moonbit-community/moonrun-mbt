@@ -5,7 +5,7 @@ fn main raise {
   let bytes = b"\x00\xff\x42"
   assert_eq(bytes[1], b'\xff')
   println(bytes.to_unchecked_string())
-  @sys.exit(17)
+  @env.exit(17)
 }
 
 ///|

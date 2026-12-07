@@ -1,7 +1,7 @@
 ///|
 async fn main {
   let directory = @fs.tmpdir(prefix="moonrun-watch-")
-  defer @fs.rmdir(directory, recursive=true) |> ignore
+  defer @fs.remove(directory, recursive=true)
   let watcher = @fs.Watcher(
     directory,
     report_event_on_init=false,
@@ -12,7 +12,7 @@ async fn main {
     @async.with_task_group(group => {
       let changed = group.spawn(() => watcher.wait())
       @async.sleep(20)
-      @fs.write_file(directory + "/watched", "created")
+      @fs.write_text(directory + "/watched", "created")
       assert_false(changed.wait().is_empty())
     })
   })

@@ -9,8 +9,9 @@ async fn main {
   } else {
     ["-c", "sleep 0.1; printf orphan >\"$MOONRUN_ORPHAN_TARGET\""]
   }
-  let pid = @process.spawn_orphan(shell, args, extra_env={
+  let child = @process.spawn_orphan(shell, args, extra_env={
     "MOONRUN_ORPHAN_TARGET": @env.args()[1],
   })
-  assert_true(pid > 0)
+  defer child.close()
+  assert_true(child.pid > 0)
 }

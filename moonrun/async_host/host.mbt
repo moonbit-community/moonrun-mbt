@@ -14,6 +14,7 @@ pub(all) struct AsyncHost {
   accepting : Set[Int64]
   mut pool : ThreadPool?
   mut shutting_down : Bool
+  mut on_subscriptions : ((Set[Int32]) -> Unit)?
   signals : Set[Int32]
   signal_waiters : Map[Int64, SignalWaiter]
   mut signal_enabled : Bool
@@ -42,6 +43,7 @@ pub fn AsyncHost::AsyncHost(
     accepting: Set([]),
     pool: None,
     shutting_down: false,
+    on_subscriptions: None,
     signals: Set([]),
     signal_waiters: Map([]),
     signal_enabled: false,

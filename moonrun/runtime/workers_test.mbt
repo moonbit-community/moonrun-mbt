@@ -155,14 +155,18 @@ test "embedding forwards guest signals without terminating the host" {
   let started = Ref(false)
   let sent = Ref(false)
   let signal = @sys.Signal::SIGINT.to_int()
-  let control = @runtime.RunControl(poll=() => {
-    if started.val && !sent.val {
-      sent.val = true
-      Some(signal)
-    } else {
-      None
-    }
-  })
+  let mut subscribed = false
+  let control = @runtime.RunControl(
+    on_subscriptions=signals => subscribed = signals.contains(signal),
+    poll=() => {
+      if started.val && !sent.val && subscribed {
+        sent.val = true
+        Some(signal)
+      } else {
+        None
+      }
+    },
+  )
   assert_false(control.send_signal(signal))
   assert_eq(
     program.run(control~, stdout=bytes => {
@@ -173,6 +177,7 @@ test "embedding forwards guest signals without terminating the host" {
     Signaled(signal),
   )
   assert_true(sent.val)
+  assert_false(subscribed)
   assert_false(control.send_signal(signal))
 }
 
@@ -303,4 +308,31 @@ test "small Unix completion buffers re-arm unconsumed worker notices" {
   for _ in 0..<5 {
     assert_eq(compile(source).run(), Completed)
   }
+}
+
+///|
+test "console I/O jobs on a pipe report a native error and leave guest memory intact" {
+  let source =
+    #|(module
+    #| (import "moonbitlang/async" "fd_util/pipe" (func $pipe (param i32 i32 i32 i32) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/make_read_console_job" (func $read (param i64 i32) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/make_write_console_job" (func $write (param i64 i32 i32 i32) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/get_read_console_result" (func $copy (param i64 i32 i32 i32)))
+    #| (import "moonbitlang/async" "thread_pool/run_job" (func $run (param i64)))
+    #| (import "moonbitlang/async" "thread_pool/job_get_err" (func $error (param i64) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/free_job" (func $free (param i64)))
+    #| (memory (export "memory") 1)
+    #| (func $expect_error (param $job i64)
+    #|   local.get $job call $run
+    #|   local.get $job call $error i32.eqz if unreachable end)
+    #| (func (export "_start") (local $job i64)
+    #|   i32.const 0 i32.const 2 i32.const 0 i32.const 0 call $pipe if unreachable end
+    #|   i32.const 32 i32.const 1234 i32.store
+    #|   i32.const 0 i64.load i32.const 2 call $read local.tee $job call $expect_error
+    #|   local.get $job i32.const 32 i32.const 0 i32.const 2 call $copy
+    #|   i32.const 32 i32.load i32.const 1234 i32.ne if unreachable end
+    #|   local.get $job call $free
+    #|   i32.const 8 i64.load i32.const 32 i32.const 1 i32.const 1 call $write
+    #|   local.tee $job call $expect_error local.get $job call $free))
+  assert_eq(compile(source).run(), Completed)
 }

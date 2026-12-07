@@ -1,15 +1,15 @@
 ///|
 async test "ambient guest can query and signal a process created outside its run" {
   let windows = @sys.platform is Windows
-  let pid = if windows {
+  let child = if windows {
     @native_process.spawn_orphan("cmd", ["/d", "/c", "ping -n 6 127.0.0.1 >nul"])
   } else {
     @native_process.spawn_orphan("/bin/sh", ["-c", "exec sleep 5"])
   }
+  defer child.close()
+  let pid = child.pid
   let mut reaped = false
-  defer (if !reaped {
-    @async.protect_from_cancel(() => ignore(@native_process.wait_pid(pid)))
-  })
+  defer (if !reaped { @async.protect_from_cancel(() => ignore(child.wait())) })
   let source =
     #|(module
     #| (import "moonbitlang/async" "process/open_pid_handle" (func $open (param i32) (result i64)))

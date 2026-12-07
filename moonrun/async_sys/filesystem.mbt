@@ -112,6 +112,24 @@ pub fn open(
 }
 
 ///|
+#borrow(code)
+extern "C" fn directory_path_bytes(fd : Fd, code : Ref[Int32]) -> Bytes = "moonrun_directory_path"
+
+///|
+pub fn directory_path(fd : Fd) -> String raise {
+  let code = Ref(0)
+  let bytes = directory_path_bytes(fd, code)
+  if code.val != 0 {
+    raise OSError(code.val, context="directory path")
+  }
+  if platform is Windows {
+    @utf16.decode(bytes, endianness=Little)
+  } else {
+    @utf8.decode(bytes)
+  }
+}
+
+///|
 pub fn realpath(path : String) -> String raise {
   let bytes = checked(path_job(6, path), "realpath")
   if platform is Windows {
@@ -262,7 +280,7 @@ pub fn read_file(path : String) -> Bytes raise {
     if count == 0 {
       break
     }
-    output.write_bytes(Bytes::from_array(buffer[:count]))
+    output.write_bytesview(Bytes::from_array(buffer[:count]))
   }
   output.to_bytes()
 }

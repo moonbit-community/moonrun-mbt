@@ -85,10 +85,15 @@ pub fn Module::run(
     self.executable,
   )
   defer state.close()
+  state.async_host.on_subscriptions = control.on_subscriptions
   control.deliver = Some(signal => state.async_host.deliver_signal(signal))
   defer {
     control.deliver = None
     state.async_host.shutting_down = true
+    if control.on_subscriptions is Some(notify) {
+      notify(Set([]))
+    }
+    state.async_host.on_subscriptions = None
   }
   let context = @wasmoon.Context(state, source_map=self.source_map, poll=() => {
     if control.poll is Some(poll) &&

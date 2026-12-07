@@ -8,7 +8,7 @@ runner="$PWD/_build/native/release/build/moonbit-community/moonrun/moonrun.exe"
 fixtures="$PWD/moonrun/fixtures"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
-selection='{"package":"moonrun-fixtures/plain","file_and_index":[["main.mbt",[{"start":0,"end":3}]]]}'
+selection='main.mbt:0-3'
 status=0
 MOONRUN_INHERITED_POLICY=unsupported "$runner" --version > "$scratch/actual" 2> "$scratch/error" || status=$?
 test "$status" -eq 2
@@ -63,7 +63,7 @@ for target in "${targets[@]}"; do
   cmp "$scratch/expected" "$scratch/actual"
   rmdir "$scratch/files"
 
-  # The published async library supports the linear-memory Wasm backend.
+  # The core async library supports the linear-memory Wasm backend.
   if [ "$target" = wasm ]; then
     program="$fixtures/_build/$target/debug/build/async_timers/async_timers.wasm"
     moonrun "$program" > "$scratch/expected"
@@ -100,11 +100,17 @@ for target in "${targets[@]}"; do
     printf '%s\n' '[fs]' 'read = ["."]' '[env]' 'from_host = ["*"]' '[process]' 'spawn = true' > "$scratch/parent-policy.toml"
     printf '%s\n' '// policy:' '//   fs:' '//     read: ["."]' '//   env:' '//     from_host: ["*"]' '//   process:' '//     spawn: true' '///|' 'fn main {}' > "$scratch/parent-policy.mbtx"
     printf '%s\n' '{"fs":{"read":["*"],"write":["*"]},"process":{"spawn":true}}' > "$scratch/child-policy.json"
+    # Each CLI reads the .mbtx syntax it supports; the grants are identical.
+    printf '%s\n' '---' 'permission(' '  fs: { "read": ["."] },' '  env: { "from_host": ["*"] },' '  process: { "spawn": true },' ')' '---' 'fn main {}' > "$scratch/official-policy.mbtx"
     for parent in "$runner" "$official"; do
       for child in "$runner" "$official"; do
         cp "$child" "$scratch/moonx.exe"
         for format in json toml mbtx; do
-          "$parent" --policy "$scratch/parent-policy.$format" "$program" "$scratch/moonx.exe" "$program" "$scratch/child-policy.json" "$scratch/forbidden"
+          policy="$scratch/parent-policy.$format"
+          if [ "$format" = mbtx ] && [ "$parent" = "$official" ]; then
+            policy="$scratch/official-policy.mbtx"
+          fi
+          "$parent" --policy "$policy" "$program" "$scratch/moonx.exe" "$program" "$scratch/child-policy.json" "$scratch/forbidden"
         done
       done
     done
@@ -124,11 +130,16 @@ for target in "${targets[@]}"; do
     program="$fixtures/_build/$target/debug/build/async_stdio/async_stdio.wasm"
     "$PWD/_build/native/release/build/moonbit-community/moonrun/acceptance/acceptance.exe" "$program"
 
-    program="$fixtures/_build/$target/debug/build/async_tls/async_tls.wasm"
-    keys="$PWD/moonrun/async_host/tls/test_keys"
-    MOONBIT_ASYNC_CHECK_FD_LEAK=1 moonrun "$program" "$keys" > "$scratch/expected"
-    MOONBIT_ASYNC_CHECK_FD_LEAK=1 "$runner" "$program" "$keys" > "$scratch/actual"
-    cmp "$scratch/expected" "$scratch/actual"
+    # Core exposes the TLS server to its own white-box tests.
+    core="$(dirname "$(command -v moonc)")/../lib/core"
+    mkdir "$scratch/core"
+    tar -cf - --exclude=.git --exclude=_build --exclude=target --exclude=.mooncakes \
+      --exclude='*.mi' --exclude='*.core' --exclude=symbols.jsonl -C "$core" . | tar -xf - -C "$scratch/core"
+    cp scripts/fixtures/tls_transfer_wbtest.mbt "$scratch/core/async/tls/"
+    for engine in "$official" "$runner"; do
+      (cd "$scratch/core" && MOON_WORK=off MOONBIT_ASYNC_CHECK_FD_LEAK=1 MOONRUN_OVERRIDE="$engine" \
+        moon test async/tls/tls_transfer_wbtest.mbt --target wasm)
+    done
 
     program="$fixtures/_build/$target/debug/build/async_net/async_net.wasm"
     moonrun "$program" > "$scratch/expected"

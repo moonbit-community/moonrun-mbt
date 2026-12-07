@@ -9,7 +9,9 @@ pub fn open(
   permission : Int32,
   request : Int32,
   capacity : Int32,
+  parent~ : @resource.Resource? = None,
 ) -> @resource.Task raise {
+  let (path, directory, name) = filesystem.resolve_at(parent, path)
   filesystem.authorize_path(
     path,
     read=access is (0 | 2 | 3),
@@ -35,14 +37,22 @@ pub fn open(
     )
   }
   let operation = @sys.open_job(
-    path, access, create, append, sync, permission, request, capacity,
+    name,
+    access,
+    create,
+    append,
+    sync,
+    permission,
+    request,
+    capacity,
+    parent=directory,
   )
   @resource.Task(operation, publish=() => {
     let result = @resource.result(operation)
     if result.ret >= 0 {
       let fd = operation.take_fd()
       let resource = if access == 3 && @sys.platform is Windows {
-        @resource.Resource(Watcher({ fd, files: Map([]), }))
+        @resource.Resource(Watcher({ fd, files: Map([]), }), path~)
       } else {
         @resource.Resource(File(@sys.File::adopt(fd)), append~, path~)
       }

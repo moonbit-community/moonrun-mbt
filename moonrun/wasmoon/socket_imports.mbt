@@ -292,7 +292,7 @@ fn Context::windows_socket_import(
         host.async_errno = 87
         return [I32(0)]
       }
-      host.accepting.add(target)
+      host.accepting.insert(target)
       placeholder.retain()
       let result : Int32 = {
         errdefer placeholder.release()

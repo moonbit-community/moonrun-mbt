@@ -4,6 +4,8 @@ package "moonbit-community/moonrun/runtime/working_directory"
 // Values
 pub fn resolve_from(String, String) -> String
 
+pub fn windows_root(String) -> StringView
+
 // Errors
 
 // Types and methods

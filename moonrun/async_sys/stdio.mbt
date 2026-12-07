@@ -74,7 +74,7 @@ pub fn StandardStream::read_all(self : StandardStream) -> Bytes raise {
   let output = @buffer.Buffer()
   for ;; {
     match self.read_some(max_len=65536) {
-      Some(bytes) => output.write_bytes(bytes)
+      Some(bytes) => output.write_bytesview(bytes)
       None => break
     }
   }

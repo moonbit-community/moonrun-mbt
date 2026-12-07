@@ -65,6 +65,41 @@ fn Context::file_job_import(
         ),
       ]
     }
+    "thread_pool/make_read_console_job"
+    | "thread_pool/make_write_console_job" => {
+      guard host.fds.get(i64(args[0])) is Some(fd) &&
+        fd.owner is (Standard(_, _) | File(_) | Pipe(_, _)) else {
+        raise @vm.TypeMismatch
+      }
+      let reading = name == "thread_pool/make_read_console_job"
+      let units = i32(args[if reading { 1 } else { 3 }])
+      guard units >= 0 && units <= 0x3FFF_FFFF else {
+        raise @vm.OutOfBoundsMemoryAccess
+      }
+      let length = units * 2
+      let data = if reading {
+        b""
+      } else {
+        let address = console_address(args[1], args[2])
+        guest_bytes(caller, address.to_int(), length)
+      }
+      fd.retain()
+      [
+        I64(
+          host.new_job(
+            () => {
+              let operation = if reading {
+                @sys.read_console_job(fd.native(), length)
+              } else {
+                @sys.write_console_job(fd.native(), data)
+              }
+              @resource.Task(operation)
+            },
+            cleanup=() => fd.release(),
+          ),
+        ),
+      ]
+    }
     "thread_pool/make_read_job" | "thread_pool/make_write_job" => {
       guard host.fds.get(i64(args[0])) is Some(fd) else {
         raise @vm.TypeMismatch
@@ -99,10 +134,15 @@ fn Context::file_job_import(
         ),
       ]
     }
-    "thread_pool/make_open_stat_job" | "thread_pool/make_open_job" => {
-      let path = self.runtime.filesystem.resolve(
-        guest_string(caller, i32(args[0]), i32(args[1])),
-      )
+    "thread_pool/make_openat_job"
+    | "thread_pool/make_open_stat_job"
+    | "thread_pool/make_open_job" => {
+      let (parent, args) = if name == "thread_pool/make_openat_job" {
+        (self.directory_parent(i64(args[0])), args[1:])
+      } else {
+        (None, args[:])
+      }
+      let path = guest_string(caller, i32(args[0]), i32(args[1]))
       let access = i32(args[2])
       let create = i32(args[3])
       let append = i32(args[4]) != 0
@@ -118,25 +158,52 @@ fn Context::file_job_import(
       } else {
         i32(args[8])
       }
+      if parent is Some(dir) {
+        dir.retain()
+      }
       [
         I64(
-          host.new_job(() => {
-            @fs_job.open(
-              self.runtime.filesystem,
-              path,
-              access,
-              create,
-              append,
-              sync,
-              permission,
-              request,
-              capacity,
-            )
-          }),
+          host.new_job(
+            () => {
+              @fs_job.open(
+                self.runtime.filesystem,
+                path,
+                access,
+                create,
+                append,
+                sync,
+                permission,
+                request,
+                capacity,
+                parent~,
+              )
+            },
+            cleanup=() => if parent is Some(dir) { dir.release() },
+          ),
         ),
       ]
     }
     "thread_pool/open_job_get_fd" => [I64(host.open_job_fd(i64(args[0])))]
+    "thread_pool/get_read_console_result" => {
+      guard host.jobs.get(i64(args[0])) is Some(job) &&
+        job.result is Some(result) &&
+        !job.running else {
+        raise @vm.TypeMismatch
+      }
+      if result.errno != 0 {
+        return []
+      }
+      let address = console_address(args[1], args[2])
+      let capacity = i32(args[3]).reinterpret_as_uint().to_int64() * 2L
+      let memory = guest_memory(caller)
+      guard capacity <= 0xFFFF_FFFFL &&
+        result.data.length().to_int64() <= capacity &&
+        address + capacity <= memory.byte_len() else {
+        raise @vm.OutOfBoundsMemoryAccess
+      }
+      memory.init_data_at(address, result.data)
+      []
+    }
     "thread_pool/get_read_result" | "thread_pool/get_stat_result" => {
       guard host.jobs.get(i64(args[0])) is Some(job) &&
         job.result is Some(result) &&
@@ -201,4 +268,26 @@ fn Context::file_job_import(
     }
     _ => self.path_job_import(caller, name, args)
   }
+}
+
+///|
+fn console_address(base : @wasm.Value, offset : @wasm.Value) -> Int64 raise {
+  let address = i32(base).reinterpret_as_uint().to_int64() +
+    i32(offset).reinterpret_as_uint().to_int64() * 2L
+  guard address <= 0xFFFF_FFFFL else { raise @vm.OutOfBoundsMemoryAccess }
+  address
+}
+
+///|
+fn Context::directory_parent(
+  self : Context,
+  handle : Int64,
+) -> @resource.Resource? raise {
+  if handle == self.runtime.handles.invalid_fd {
+    return None
+  }
+  guard self.runtime.async_host.fds.get(handle) is Some(dir) else {
+    raise @vm.TypeMismatch
+  }
+  Some(dir)
 }

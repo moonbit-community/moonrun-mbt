@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn open(@filesystem.HostFs, String, Int32, Int32, Bool, Int32, Int32, Int32, Int32) -> @resource.Task raise
+pub fn open(@filesystem.HostFs, String, Int32, Int32, Bool, Int32, Int32, Int32, Int32, parent? : @resource.Resource?) -> @resource.Task raise
 
 pub fn path_job(@filesystem.HostFs, PathOperation, String, Int32) -> @resource.Task raise
 

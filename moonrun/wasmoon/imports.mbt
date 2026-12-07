@@ -55,7 +55,7 @@ fn Context::register(
       registered.contains((module_name, name)) {
       continue
     }
-    registered.add((module_name, name))
+    registered.insert((module_name, name))
     match (module_name, name, entry.desc) {
       ("_", literal, Global(_)) =>
         linker.add_global(

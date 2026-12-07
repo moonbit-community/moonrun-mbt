@@ -32,6 +32,7 @@ pub fn HostFs::read_file_to_string(Self, String) -> String raise
 pub fn HostFs::remove_dir(Self, String) -> Unit raise
 pub fn HostFs::remove_file(Self, String) -> Unit raise
 pub fn HostFs::resolve(Self, String) -> String
+pub fn HostFs::resolve_at(Self, @resource.Resource?, String) -> (String, Int32, String) raise
 pub fn HostFs::temporary_path(Self) -> String raise @async_sys.HostError
 pub fn HostFs::write_file(Self, String, Bytes) -> Unit raise
 

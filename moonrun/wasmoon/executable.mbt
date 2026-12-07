@@ -10,7 +10,7 @@ pub fn Context::execute(
 ) -> @termination.RunOutcome raise {
   let imports = self.register(linker, code)
   let store = linker.get_store()
-  // Run start functions through the same cooperative driver as exported entries.
+  // Run start functions through the same driver as exported entries.
   let instance = @executor.instantiate_module_with_imports_unstarted(
     store, code, imports,
   )
@@ -70,7 +70,6 @@ fn Context::call(
   index : Int32,
   args : Array[@wasm.Value],
 ) -> Array[@wasm.Value] raise {
-  let mut yielded_at = @wasi.native_clock_gettime_monotonic()
   let mut outcome = jit.call_core_func_resumable_with_exception(
     store, instance, index, args,
   ) catch {
@@ -97,11 +96,7 @@ fn Context::call(
       Suspended(reason, continuation) => {
         errdefer continuation.cancel()
         match reason {
-          CooperativeYield =>
-            if @wasi.native_clock_gettime_monotonic() - yielded_at >= 1000000L {
-              self.progress()
-              yielded_at = @wasi.native_clock_gettime_monotonic()
-            }
+          CooperativeYield => self.progress()
           HostCall => raise @vm.UnhandledSuspension
           AtomicWait => {
             self.progress()

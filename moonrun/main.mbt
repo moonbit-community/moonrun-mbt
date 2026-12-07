@@ -6,7 +6,7 @@ fn main raise {
     Some(@runtime.Policy::from_inherited_handle(token)) catch {
       error => {
         @sys.stderr.write("Error: inherited policy: \{error}\n")
-        @system.exit(2)
+        @env.exit(2)
         return
       }
     }
@@ -16,12 +16,12 @@ fn main raise {
   let args = @env.args()[1:].to_owned()
   if args.is_empty() {
     @sys.stderr.write("Error: a Wasm path is required\n")
-    @system.exit(2)
+    @env.exit(2)
     return
   }
   if args[0] == "--help" || args[0] == "-h" {
     @sys.stdout.write(
-      "Usage: moonrun [OPTIONS] <PATH> [ARGS]...\n\nOptions:\n  --test-args <JSON>  Execute MoonBit tests\n  --policy <PATH>    Restrict core/async host access (WASI is not covered)\n  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here\n  --stack-size <KiB>  Guest stack size (default: 16384)\n  --no-stack-trace    Omit guest stack traces\n  -h, --help         Print help\n  -V, --version      Print version\n",
+      "Usage: moonrun [OPTIONS] <PATH> [ARGS]...\n\nOptions:\n  --test-args <SELECTION>  Execute MoonBit tests\n  --policy <PATH>    Restrict core/async host access (WASI is not covered)\n  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here\n  --stack-size <KiB>  Guest stack size (default: 16384)\n  --no-stack-trace    Omit guest stack traces\n  -h, --help         Print help\n  -V, --version      Print version\n",
     )
     return
   }
@@ -54,7 +54,7 @@ fn main raise {
     } else if arg == "--policy" || arg == "--policy-source-dir" {
       guard args.get(i + 1) is Some(value) else {
         @sys.stderr.write("Error: \{arg} requires a value\n")
-        @system.exit(2)
+        @env.exit(2)
         return
       }
       if arg == "--policy" {
@@ -67,7 +67,7 @@ fn main raise {
       let (value, next) = if arg == "--stack-size" {
         guard args.get(i + 1) is Some(value) else {
           @sys.stderr.write("Error: --stack-size requires a value\n")
-          @system.exit(2)
+          @env.exit(2)
           return
         }
         (value, i + 2)
@@ -79,7 +79,7 @@ fn main raise {
         @sys.stderr.write(
           "Error: --stack-size must be a positive KiB value that fits in bytes\n",
         )
-        @system.exit(2)
+        @env.exit(2)
         return
       }
       stack_size = parsed
@@ -91,7 +91,7 @@ fn main raise {
     } else if arg == "--test-args" {
       guard args.get(i + 1) is Some(value) else {
         @sys.stderr.write("Error: --test-args requires a value\n")
-        @system.exit(2)
+        @env.exit(2)
         return
       }
       test_args = Some(value)
@@ -99,7 +99,7 @@ fn main raise {
     } else if path is None {
       if arg.has_prefix("-") {
         @sys.stderr.write("Error: unknown option \{arg}\n")
-        @system.exit(2)
+        @env.exit(2)
         return
       }
       path = Some(arg)
@@ -110,12 +110,12 @@ fn main raise {
   }
   guard path is Some(path) else {
     @sys.stderr.write("Error: a Wasm path is required\n")
-    @system.exit(2)
+    @env.exit(2)
     return
   }
   if policy_source_dir is Some(_) && policy_path is None {
     @sys.stderr.write("Error: --policy-source-dir requires --policy\n")
-    @system.exit(2)
+    @env.exit(2)
     return
   }
   let code = try {
@@ -149,5 +149,5 @@ fn main raise {
       1
     }
   }
-  @system.exit(code)
+  @env.exit(code)
 }

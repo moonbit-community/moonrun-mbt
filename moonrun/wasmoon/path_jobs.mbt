@@ -7,6 +7,26 @@ fn Context::path_job_import(
 ) -> Array[@wasm.Value] raise {
   let host = self.runtime.async_host
   match name {
+    "thread_pool/make_removeat_job" => {
+      let parent = self.directory_parent(i64(args[0]))
+      let path = guest_string(caller, i32(args[1]), i32(args[2]))
+      if parent is Some(dir) {
+        dir.retain()
+      }
+      [
+        I64(
+          host.new_job(
+            () => {
+              let fs = self.runtime.filesystem
+              let (full, dir, name) = fs.resolve_at(parent, path)
+              fs.authorize_path(full, read=false, write=true, entry=true)
+              @resource.Task(@sys.remove_at_job(dir, name))
+            },
+            cleanup=() => if parent is Some(dir) { dir.release() },
+          ),
+        ),
+      ]
+    }
     "thread_pool/make_remove_job"
     | "thread_pool/make_rmdir_job"
     | "thread_pool/make_mkdir_job"
@@ -70,8 +90,13 @@ fn file_job_signature(name : String) -> @wasm.FuncType? {
     ReadOnlyArray[@wasm.ValueType],
     ReadOnlyArray[@wasm.ValueType],
   ) = match name {
+    "thread_pool/make_openat_job" =>
+      ([I64, I32, I32, I32, I32, I32, I32, I32, I32, I32], [I64])
+    "thread_pool/make_removeat_job" => ([I64, I32, I32], [I64])
     "thread_pool/make_statx_job" => ([I32, I32, I32, I32, I64, I32], [I64])
     "thread_pool/make_readdir_job" => ([I64, I64, I32, I32], [I64])
+    "thread_pool/make_read_console_job" => ([I64, I32], [I64])
+    "thread_pool/make_write_console_job" => ([I64, I32, I32, I32], [I64])
     "thread_pool/make_read_job" => ([I64, I32, I64], [I64])
     "thread_pool/make_write_job" => ([I64, I32, I32, I32, I64], [I64])
     "thread_pool/make_open_stat_job" =>
@@ -79,7 +104,8 @@ fn file_job_signature(name : String) -> @wasm.FuncType? {
     "thread_pool/make_open_job" => ([I32, I32, I32, I32, I32, I32, I32], [I64])
     "thread_pool/open_job_get_fd" | "thread_pool/get_realpath_result" =>
       ([I64], [I64])
-    "thread_pool/get_read_result" => ([I64, I32, I32, I32], [])
+    "thread_pool/get_read_result" | "thread_pool/get_read_console_result" =>
+      ([I64, I32, I32, I32], [])
     "thread_pool/get_stat_result" => ([I64, I32, I32], [])
     "thread_pool/make_fstatx_job" => ([I64, I32, I32], [I64])
     "thread_pool/make_fsync_job" | "thread_pool/make_flock_job" =>

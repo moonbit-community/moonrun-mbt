@@ -75,6 +75,8 @@ pub fn decode_address(Bytes) -> Addr raise HostError
 
 pub fn directory_job(Int32, Int32, Bool) -> Operation
 
+pub fn directory_path(Int32) -> String raise
+
 pub fn disable_nagle(Int32) -> Int32
 
 pub fn drain_completion(Int32) -> Int32
@@ -185,7 +187,7 @@ pub fn null_event_bus() -> NativeEventBus
 
 pub fn open(String, mode~ : Mode, create_mode? : CreateMode, append? : Bool, sync? : SyncMode, permission? : Int32) -> File raise
 
-pub fn open_job(String, Int32, Int32, Bool, Int32, Int32, Int32, Int32) -> Operation raise
+pub fn open_job(String, Int32, Int32, Bool, Int32, Int32, Int32, Int32, parent? : Int32) -> Operation raise
 
 pub fn open_native_process(Int32) -> Int32
 
@@ -200,6 +202,8 @@ pub let platform : Platform
 pub fn post_completion(NativeEventBus, Int64, Int64, Int32) -> Int32
 
 pub fn prepare_socket(Int32) -> Int32
+
+pub fn read_console_job(Int32, Int32) -> Operation
 
 pub fn read_file(String) -> Bytes raise
 
@@ -220,6 +224,8 @@ pub fn register_completion_fd(NativeEventBus, Int32, Int64) -> Int32
 pub fn register_event_fd(NativeEventBus, Int32, Bool, Int64) -> Int32
 
 pub fn remove(String) -> Unit raise
+
+pub fn remove_at_job(Int32, String) -> Operation raise
 
 pub fn rename(String, String, replace? : Bool) -> Unit raise
 
@@ -294,6 +300,8 @@ pub fn watcher_buffer_size() -> Int32
 pub fn watcher_fetch(Int32, FixedArray[Byte], Int32) -> Int32
 
 pub fn watcher_remove_file(Int32, Int32) -> Int32
+
+pub fn write_console_job(Int32, Bytes) -> Operation
 
 pub fn[T : BytesLike] write_file(String, T) -> Unit raise
 

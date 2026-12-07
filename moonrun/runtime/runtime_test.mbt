@@ -299,10 +299,18 @@ test "nonconforming host signatures fail before execution" {
 }
 
 ///|
-test "CPU-bound guest yields and can be cancelled" {
-  let program = compile("(module (func (export \"_start\") (loop br 0)))")
-  assert_eq(program.run(control=cancel_after(20)), Signaled(15))
-  assert_eq(compile("(module)").run(), Completed)
+test "pure Wasm loops run without polling the host" {
+  let program = compile(
+    (
+      #|(module (func (export "_start") (local $n i32)
+      #|  i32.const 10000000 local.set $n
+      #|  (loop $again local.get $n i32.const 1 i32.sub local.tee $n br_if $again)))
+    ),
+  )
+  assert_eq(
+    program.run(control=@runtime.RunControl(poll=() => Some(15))),
+    Completed,
+  )
 }
 
 ///|

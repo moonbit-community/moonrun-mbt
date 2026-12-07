@@ -24,7 +24,6 @@ fn prepare_jit(
   guard @compiler.compile_module(
       bytes,
       opt_level=2,
-      enable_cancellation=true,
       nan_canonicalization=store.nan_canonicalization,
       on_progress=progress => {
         if progress.message is Some(message) {
@@ -44,8 +43,7 @@ fn prepare_jit(
     function_names=@compiler.build_jit_function_names(code),
   )
   errdefer module_.close()
-  guard module_.set_cooperative_scheduling(true) &&
-    module_.configure_native_fiber_stack_size(stack_size) else {
+  guard module_.configure_native_fiber_stack_size(stack_size) else {
     raise @vm.LinkErrorDetail("failed to configure JIT native fibers")
   }
   @jit_context.register_instance_funcrefs_for_jit(module_, instance, store)

@@ -7,7 +7,7 @@ pub fn resolve_from(directory : String, path : String) -> String {
     | (Windows, ['\\' | '/', '\\' | '/', ..])
     | (Linux | MacOS, ['/', ..]) => path
     (Windows, ['\\' | '/', ..]) => {
-      let root = @winpath.Path(directory).root()
+      let root = windows_root(directory)
       let prefix = if root.has_suffix("\\") || root.has_suffix("/") {
         root[:root.length() - 1]
       } else {
@@ -25,4 +25,12 @@ pub fn resolve_from(directory : String, path : String) -> String {
       directory + separator + path
     }
   }
+}
+
+///|
+/// Preserve the spelling of drive, UNC, and device roots. The core Path API
+/// does not expose the root component.
+#warnings("-deprecated")
+pub fn windows_root(path : String) -> StringView {
+  @winpath.Path(path).root()
 }

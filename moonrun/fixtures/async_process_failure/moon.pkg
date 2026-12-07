@@ -1,7 +1,6 @@
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/process",
-  "moonbitlang/async/os_error",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/os_error",
 }
 
 pkgtype(kind: "executable")

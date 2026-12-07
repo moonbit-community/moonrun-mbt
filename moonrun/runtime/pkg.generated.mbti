@@ -4,6 +4,7 @@ package "moonbit-community/moonrun/runtime"
 import {
   "moonbit-community/moonrun/policy",
   "moonbit-community/moonrun/run_termination",
+  "moonbitlang/core/set",
 }
 
 // Values
@@ -21,7 +22,7 @@ pub fn Module::run(Self, args? : Array[String], env? : Map[String, String], cwd?
 pub struct RunControl {
   // private fields
 }
-pub fn RunControl::RunControl(poll? : () -> Int32?) -> Self
+pub fn RunControl::RunControl(poll? : () -> Int32?, on_subscriptions? : (@set.Set[Int32]) -> Unit) -> Self
 pub fn RunControl::send_signal(Self, Int32) -> Bool raise
 
 // Type aliases

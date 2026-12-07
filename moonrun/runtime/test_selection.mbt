@@ -2,6 +2,26 @@
 fn parse_test_selection(
   selection : String,
 ) -> Array[(String, Array[(UInt32, UInt32)])] raise {
+  if selection.is_empty() {
+    return []
+  }
+  if !selection.trim_start().has_prefix("{") {
+    let selected = []
+    for entry in selection.split("/") {
+      guard entry.rev_split_once(":") is Some((file, ranges)) else {
+        raise @vm.LinkErrorDetail("missing MoonBit test ranges")
+      }
+      let indices = []
+      for range in ranges.split(",") {
+        guard range.split_once("-") is Some((start, end)) else {
+          raise @vm.LinkErrorDetail("invalid MoonBit test index range")
+        }
+        indices.push((@string.parse_uint(start), @string.parse_uint(end)))
+      }
+      selected.push((file.to_owned(), indices))
+    }
+    return selected
+  }
   let json = @json.parse(selection)
   guard json is { "package": String(_), "file_and_index": Array(files), .. } else {
     raise @vm.LinkErrorDetail(

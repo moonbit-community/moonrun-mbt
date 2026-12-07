@@ -1,7 +1,6 @@
 import {
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbit-community/moonrun/runtime",
-  "moonbitlang/x/sys" @system,
   "moonbitlang/core/env",
   "moonbitlang/core/string",
 }

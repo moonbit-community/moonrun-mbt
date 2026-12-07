@@ -226,6 +226,7 @@ pub fn AsyncHost::initialize_thread_pool(
     closed: false,
     signals: [],
   })
+  self.notify_signal_subscriptions()
   source
 }
 
@@ -238,6 +239,7 @@ pub fn AsyncHost::destroy_thread_pool(self : AsyncHost) -> Unit {
     pool.close()
   }
   self.pool = None
+  self.notify_signal_subscriptions()
 }
 
 ///|

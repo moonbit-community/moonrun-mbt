@@ -1,7 +1,5 @@
 ///|
-#warnings("-alert_internal")
-async fn main {
-  let keys = @env.args()[1]
+async test "moonrun TLS handshake and large transfer" {
   let message = Bytes::make(131072, b'x')
   let bindings : Array[Bytes] = []
   @async.with_task_group(group => {
@@ -10,25 +8,17 @@ async fn main {
     group.spawn_bg(() => {
       defer server_input.close()
       defer server_output.close()
-      let server = @tls.Tls::server_from_pair(
-        server_input,
-        server_output,
-        private_key_file=keys + "/key.pem",
-        private_key_type=PEM,
-        certificate_file=keys + "/cert.pem",
-        certificate_type=PEM,
-        pfx_file=keys + "/cert.pfx",
-      )
+      let server = test_server(server_input, server_output)
       defer server.close()
       bindings.push(server.unique_channel_binding())
-      assert_eq(server.read_exactly(message.length()), message)
+      @test.assert_eq(server.read_exactly(message.length()), message)
       server.write(message)
       server.shutdown()
-      assert_eq(server.read_all().binary(), b"")
+      @test.assert_eq(server.read_all(), b"")
     })
     defer client_input.close()
     defer client_output.close()
-    let client = @tls.Tls::client_from_pair(
+    let client = Tls::client_from_pair(
       client_input,
       client_output,
       host="localhost",
@@ -41,11 +31,10 @@ async fn main {
       certificate.length() > 0,
     )
     client.write(message)
-    assert_eq(client.read_exactly(message.length()), message)
-    assert_eq(client.read_all().binary(), b"")
+    @test.assert_eq(client.read_exactly(message.length()), message)
+    @test.assert_eq(client.read_all(), b"")
   })
-  assert_eq(bindings.length(), 2)
-  assert_eq(bindings[0], bindings[1])
+  @test.assert_eq(bindings.length(), 2)
+  @test.assert_eq(bindings[0], bindings[1])
   assert_true(bindings[0].length() > 0)
-  println("TLS handshake, large transfer, channel binding and shutdown passed")
 }

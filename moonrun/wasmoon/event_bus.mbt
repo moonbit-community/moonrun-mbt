@@ -60,6 +60,7 @@ fn Context::event_bus_import(
         host.current_bus = None
       }
       bus.close()
+      host.notify_signal_subscriptions()
       []
     }
     "event_bus/try_register" => {
@@ -118,7 +119,7 @@ fn Context::event_bus_import(
         )
       }
       if result > 0 {
-        bus.registered.add(handle)
+        bus.registered.insert(handle)
       }
       if result < 0 {
         host.async_errno = @sys.get_errno()

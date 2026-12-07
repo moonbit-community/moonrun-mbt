@@ -1,6 +1,6 @@
 import {
   "moonbit-community/moonrun/async_sys" @sys,
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
   "moonbitlang/x/path/win32" @winpath,
 }
 

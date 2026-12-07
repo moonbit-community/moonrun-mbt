@@ -3,7 +3,7 @@ import {
   "moonbit-community/moonrun/runtime/environment",
   "moonbitlang/core/json",
   "moonbit-community/moonrun/async_sys/jobs" @native_jobs,
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
   "moonbitlang/core/string",
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbit-community/toml",

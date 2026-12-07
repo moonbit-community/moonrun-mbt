@@ -6,7 +6,7 @@ import {
   "moonbit-community/moonrun/runtime/handles",
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/x/path",
+  "moonbitlang/core/path",
 }
 
 options(

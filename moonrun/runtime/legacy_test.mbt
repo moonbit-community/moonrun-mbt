@@ -84,14 +84,18 @@ test "legacy sigwait receives only signals forwarded to its own run" {
   let started = Ref(false)
   let deadline = Ref(0L)
   let sent = Ref(false)
-  let control = @runtime.RunControl(poll=() => {
-    if started.val && !sent.val && @sys.now() >= deadline.val {
-      sent.val = true
-      Some(15)
-    } else {
-      None
-    }
-  })
+  let subscriptions = []
+  let control = @runtime.RunControl(
+    on_subscriptions=signals => subscriptions.push(signals.contains(15)),
+    poll=() => {
+      if started.val && !sent.val && @sys.now() >= deadline.val {
+        sent.val = true
+        Some(15)
+      } else {
+        None
+      }
+    },
+  )
   assert_eq(
     compile(source).run(control~, stdout=_ => {
       started.val = true
@@ -100,4 +104,6 @@ test "legacy sigwait receives only signals forwarded to its own run" {
     Completed,
   )
   assert_true(sent.val)
+  assert_true(subscriptions.contains(true))
+  assert_eq(subscriptions.last(), Some(false))
 }
