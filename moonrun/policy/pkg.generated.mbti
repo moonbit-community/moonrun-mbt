@@ -12,6 +12,8 @@ pub fn dns_name(StringView) -> String
 
 pub fn invokes_moonx(String) -> Bool
 
+pub fn invokes_policy_recipient(String) -> Bool
+
 pub fn policy_path(String, Bool) -> String?
 
 // Errors

@@ -39,8 +39,8 @@ pub fn Module::load_file(path : String) -> Module raise {
 pub fn Module::run(
   self : Module,
   args~ : Array[String] = [],
-  env~ : Map[String, String] = @env.get_env_vars(),
-  cwd~ : String = @env.current_dir().unwrap_or("."),
+  env~ : Map[String, String] = @sys.inherited_environment(),
+  cwd~ : String = ".",
   stdin? : () -> Bytes,
   stdout? : (Bytes) -> Unit,
   stderr? : (Bytes) -> Unit,

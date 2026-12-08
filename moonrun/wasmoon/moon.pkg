@@ -15,8 +15,10 @@ import {
   "moonbit-community/moonrun/async_sys/jobs" @native_jobs,
   "moonbitlang/core/path",
   "moonbit-community/moonrun/process",
+  "moonbit-community/moonrun/policy",
   "moonbit-community/moonrun/resource",
   "moonbit-community/moonrun/runtime/state",
+  "moonbit-community/moonrun/runtime/working_directory",
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbit-community/moonrun/run_termination" @termination,
   "moonbitlang/core/encoding/utf16",
@@ -27,5 +29,6 @@ import {
 }
 
 options(
+  "native-stub": [ "windows_time.c", "wasi_windows_path.c" ],
   supported_targets: "native",
 )

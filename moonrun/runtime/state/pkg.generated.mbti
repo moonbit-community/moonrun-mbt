@@ -22,6 +22,7 @@ pub struct Runtime {
   env : Map[String, String]
   cwd : String
   executable : String?
+  time_zones : Map[Int64, FixedArray[Byte]]
   policy : @policy.Policy?
   handles : @handles.Handles
   stdio : @stdio.Stdio

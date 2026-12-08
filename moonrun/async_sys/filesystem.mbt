@@ -132,11 +132,9 @@ pub fn directory_path(fd : Fd) -> String raise {
 ///|
 pub fn realpath(path : String) -> String raise {
   let bytes = checked(path_job(6, path), "realpath")
-  if platform is Windows {
-    @utf16.decode_lossy(bytes[:bytes.length() - 2], endianness=Little)
-  } else {
-    @utf8.decode_lossy(bytes[:bytes.length() - 1])
-  }
+  native_text(
+    bytes[:bytes.length() - (if platform is Windows { 2 } else { 1 })],
+  )
 }
 
 ///|

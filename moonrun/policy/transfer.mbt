@@ -54,46 +54,52 @@ fn transfer_path(path : String) -> Json {
     ]
     { "Windows": units }
   } else {
-    let bytes = [ for byte in @utf8.encode(path) => byte.to_int() ]
+    let bytes = [ for byte in @sys.native_bytes(path) => byte.to_int() ]
     { "Unix": bytes }
   }
 }
 
 ///|
-fn transfer_root(value : Json) -> String raise {
+fn transfer_root(value : Json) -> FileRule raise {
   match transfer_variant(value) {
-    ("any", None) => "*"
-    ("path", Some(encoded)) => {
-      let windows = @sys.platform is Windows
-      let platform = if windows { "Windows" } else { "Unix" }
-      let units = transfer_list(
-        transfer_field(policy_fields(encoded, [platform]), platform),
-      ).map(value => transfer_int(value, if windows { 65535 } else { 255 }))
-      let path = if windows {
-        @utf16.decode(
-          Bytes::makei(units.length() * 2, i => {
-            (units[i / 2] >> (8 * (i % 2))).to_byte()
-          }),
-          endianness=Little,
-          ignore_bom=true,
-        )
-      } else {
-        @utf8.decode(
-          Bytes::makei(units.length(), i => units[i].to_byte()),
-          ignore_bom=true,
-        )
+    ("any", None) => Any
+    ("path", Some(encoded)) => Root(decode_transfer_path(encoded))
+    ("glob" | "exclude_glob" as kind, Some(value)) => {
+      let fields = policy_fields(value, ["base", "pattern"])
+      let base = decode_transfer_path(transfer_field(fields, "base"))
+      guard fields.get("pattern") is Some(String(pattern)) else {
+        raise Failure("expected inherited glob pattern")
       }
-      guard transfer_absolute_root(path, windows) &&
-        !path.contains_char('\u0000') &&
-        !path.split(@path.sep.to_string()).any(part => part == "..") else {
-        raise Failure("invalid inherited filesystem root")
-      }
-      // The sender has already resolved this root. Preserve its identity even
-      // if the filesystem has changed since then.
-      path
+      FileRule::glob(base, pattern, kind == "exclude_glob")
     }
     (kind, _) => raise Failure("unsupported inherited filesystem rule: \{kind}")
   }
+}
+
+///|
+fn decode_transfer_path(encoded : Json) -> String raise {
+  let windows = @sys.platform is Windows
+  let platform = if windows { "Windows" } else { "Unix" }
+  let units = transfer_list(
+    transfer_field(policy_fields(encoded, [platform]), platform),
+  ).map(value => transfer_int(value, if windows { 65535 } else { 255 }))
+  let path = @sys.native_text(
+    if windows {
+      Bytes::makei(units.length() * 2, i => {
+        (units[i / 2] >> (8 * (i % 2))).to_byte()
+      })
+    } else {
+      Bytes::makei(units.length(), i => units[i].to_byte())
+    },
+  )
+  guard transfer_absolute_root(path, windows) &&
+    !path.contains_char('\u0000') &&
+    !path.split(@path.sep.to_string()).any(part => part == "..") else {
+    raise Failure("invalid inherited filesystem root")
+  }
+  // The sender has already resolved this root. Preserve its identity even
+  // if the filesystem has changed since then.
+  path
 }
 
 ///|
@@ -243,11 +249,15 @@ fn RuleGroup::from_transfer(value : Json) -> RuleGroup raise {
 
 ///|
 fn RuleGroup::to_transfer(self : RuleGroup) -> Json raise {
-  let root = fn(path : String) -> Json {
-    if path == "*" {
-      transfer_tag("any")
-    } else {
-      transfer_tag("path", value=transfer_path(path))
+  let root = fn(rule : FileRule) -> Json {
+    match rule {
+      Any => transfer_tag("any")
+      Root(path) => transfer_tag("path", value=transfer_path(path))
+      Glob(base~, pattern~, exclude~, ..) =>
+        transfer_tag(if exclude { "exclude_glob" } else { "glob" }, value={
+          "base": transfer_path(base),
+          "pattern": pattern,
+        })
     }
   }
   let process = if self.spawn {

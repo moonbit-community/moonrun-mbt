@@ -1,6 +1,5 @@
 import {
   "moonbit-community/moonrun/async_sys" @sys,
-  "moonbitlang/core/env",
   "moonbitlang/core/path",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

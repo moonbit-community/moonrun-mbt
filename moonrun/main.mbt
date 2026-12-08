@@ -13,20 +13,16 @@ fn main raise {
   } else {
     None
   }
-  let args = @env.args()[1:].to_owned()
+  let args = expand_response_file(@env.args()[1:].to_owned()) catch {
+    error => {
+      @sys.stderr.write("Error: \{error}\n")
+      @env.exit(1)
+      return
+    }
+  }
   if args.is_empty() {
     @sys.stderr.write("Error: a Wasm path is required\n")
     @env.exit(2)
-    return
-  }
-  if args[0] == "--help" || args[0] == "-h" {
-    @sys.stdout.write(
-      "Usage: moonrun [OPTIONS] <PATH> [ARGS]...\n\nOptions:\n  --test-args <SELECTION>  Execute MoonBit tests\n  --policy <PATH>    Restrict core/async host access (WASI is not covered)\n  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here\n  --stack-size <KiB>  Guest stack size (default: 16384)\n  --no-stack-trace    Omit guest stack traces\n  -h, --help         Print help\n  -V, --version      Print version\n",
-    )
-    return
-  }
-  if args[0] == "--version" || args[0] == "-V" {
-    @sys.stdout.write("moonrun 0.1.0 (Wasmoon)\n")
     return
   }
   let mut path = None
@@ -39,12 +35,20 @@ fn main raise {
   let mut after_separator = false
   for i = 0; i < args.length(); {
     let arg = args[i]
-    if after_separator {
+    if after_separator || !guest_args.is_empty() {
       if path is None {
         path = Some(arg)
       } else {
         guest_args.push(arg)
       }
+    } else if arg == "--help" || arg == "-h" {
+      @sys.stdout.write(
+        "Usage: moonrun [OPTIONS] <PATH> [ARGS]...\n\nOptions:\n  @<FILE>            Read initial arguments from a UTF-8 response file\n  --test-args <SELECTION>  Execute MoonBit tests\n  --policy <PATH>    Restrict core/async host access and WASI filesystem access\n  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here\n  --stack-size <KiB>  Guest stack size (default: 16384)\n  --no-stack-trace    Omit guest stack traces\n  -h, --help         Print help\n  -V, --version      Print version\n",
+      )
+      return
+    } else if arg == "--version" || arg == "-V" {
+      @sys.stdout.write("moonrun 0.1.0 (Wasmoon)\n")
+      return
     } else if arg == "--" {
       after_separator = true
     } else if arg.has_prefix("--policy=") {

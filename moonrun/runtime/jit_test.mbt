@@ -108,6 +108,7 @@ test "test-driver trap results respect no_stack_trace" {
     )
     let output = output.to_string()
     assert_true(output.contains("unreachable"), msg=output)
+    assert_true(output.contains("\"outcome\":\"panic\""), msg=output)
     assert_true(
       output.contains("at moonbit_test_driver_internal_execute") ==
       !no_stack_trace,

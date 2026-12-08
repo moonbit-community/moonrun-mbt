@@ -127,6 +127,8 @@ pub fn gai_message(Int32) -> Bytes
 
 pub fn get_errno() -> Int32
 
+pub fn inherited_environment() -> Map[String, String]
+
 pub fn init_ipv4_address(Bytes, UInt32, Int32) -> Unit
 
 pub fn init_ipv6_address(Bytes, Bytes, Int32, UInt32) -> Unit
@@ -163,6 +165,10 @@ pub fn make_udp_socket(Int32, Bool) -> Int32
 
 pub fn mkdir(String, recursive? : Bool, allow_exist? : Bool, permission? : Int32) -> Unit raise
 
+pub fn native_bytes(String) -> Bytes
+
+pub fn native_display(String) -> String
+
 pub fn native_error_message(Int32) -> Bytes
 
 pub fn native_pid() -> Int32
@@ -174,6 +180,8 @@ pub fn native_process_ready(Int32) -> Int32
 pub fn native_process_result(Int32, Int32, @ref.Ref[Int32]) -> Int32
 
 pub fn native_string(FixedArray[Byte], Int32, Int32) -> String raise HostError
+
+pub fn native_text(BytesView) -> String raise OSError
 
 pub fn native_tmp_path() -> NativeTmpPath
 

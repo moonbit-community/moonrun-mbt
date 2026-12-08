@@ -43,6 +43,7 @@ fn Context::run_tests(
           error => {
             let result : Json = {
               "type": "result",
+              "outcome": "panic",
               "file": name,
               "index": index,
               "message": self.format_trap(error, jit, no_stack_trace),

@@ -5,6 +5,8 @@ pub struct Context {
   priv values : Array[HostValue]
   priv poll : () -> Unit raise
   priv mut exit_code : Int32?
+  priv mut wasi_scratch : @vm.Memory?
+  priv mut wasi_root : Int32?
   priv mut wasi_context : @wasi.WasiContext?
   priv mut ffi_memory : @vm.Memory?
   priv mut host_exception_tag : Int32?
@@ -26,6 +28,8 @@ pub fn Context::Context(
     values: [],
     exit_code: None,
     wasi_context: None,
+    wasi_root: None,
+    wasi_scratch: None,
     ffi_memory: None,
     host_exception_tag: None,
     filesystem_results: @filesystem.OperationResults(),
@@ -40,6 +44,14 @@ pub fn Context::close(self : Context) -> Unit {
     for fd in descriptors {
       ignore(context.close_fd(fd))
     }
+  }
+  if self.wasi_root is Some(fd) {
+    ignore(@wasi.native_close(fd))
+    self.wasi_root = None
+  }
+  if self.wasi_scratch is Some(memory) {
+    memory.close()
+    self.wasi_scratch = None
   }
   self.values.clear()
 }

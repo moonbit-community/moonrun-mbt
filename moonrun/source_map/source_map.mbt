@@ -94,6 +94,7 @@ pub fn format_frame(
   module_offset : Int64?,
   source_map : SourceMap?,
 ) -> String {
+  let function = demangle(function)
   if source_map is Some(map) &&
     module_offset is Some(offset) &&
     map.position(offset) is Some(position) {

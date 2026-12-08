@@ -1,5 +1,5 @@
 ///|
-pub fn invokes_moonx(command : String) -> Bool {
+fn program_basename(command : String) -> String {
   let program = if @sys.platform is Windows {
     let output = StringBuilder()
     let mut quoted = false
@@ -16,8 +16,18 @@ pub fn invokes_moonx(command : String) -> Bool {
   } else {
     command
   }
-  let basename = @path.Path(program).basename()
-  basename is ("moonx" | "moonx.exe")
+  @path.Path(program).basename().to_owned()
+}
+
+///|
+pub fn invokes_moonx(command : String) -> Bool {
+  program_basename(command) is ("moonx" | "moonx.exe")
+}
+
+///|
+pub fn invokes_policy_recipient(command : String) -> Bool {
+  program_basename(command)
+  is ("moonx" | "moonx.exe" | "moonrun" | "moonrun.exe")
 }
 
 ///|

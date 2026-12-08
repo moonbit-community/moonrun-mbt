@@ -9,7 +9,7 @@ fn Context::register(
   self.host_exception_tag = Some(host_exception_tag)
   let imports = @vm.Imports(store)
   let exception : @wasm.Module = {
-    ..@wasm.Module::empty(),
+    ..@wasm.Module(),
     types: [@wasm.SubType::func([], [])],
     type_rec_groups: [0],
     tags: [{ type_idx: 0, }],
@@ -31,7 +31,8 @@ fn Context::register(
       .inherit_stdio()
       .preopen_dir(self.runtime.cwd, ".")
     for key, value in self.runtime.env {
-      builder.env(key, value) |> ignore
+      builder.env(@sys.native_display(key), @sys.native_display(value))
+      |> ignore
     }
     if self.runtime.stdio.stdin is Some(read) {
       builder.stdin(read) |> ignore
@@ -44,6 +45,15 @@ fn Context::register(
     }
     let context = builder.build()
     self.wasi_context = Some(context)
+    guard context.get_file(3) is Some(root) else {
+      raise @vm.LinkErrorDetail("failed to open WASI preopen directory")
+    }
+    if self.runtime.policy is Some(_) {
+      self.wasi_root = @wasi.native_dup(root.native_fd)
+      guard self.wasi_root is Some(_) else {
+        raise @vm.LinkErrorDetail("cannot retain WASI preopen")
+      }
+    }
     @wasi.register_wasi(linker, context)
   }
   let registered : Set[(String, String)] = Set([])
@@ -175,6 +185,51 @@ fn Context::register(
           func_type={ params: [I32, I32, I32, I32], results: [I32], },
         ),
       )
+    } else if entry.mod_name == "wasi_snapshot_preview1" &&
+      self.runtime.policy is Some(policy) &&
+      self.wasi_context is Some(context) &&
+      (
+        entry.name.has_prefix("path_") ||
+        entry.name
+        is ("fd_readdir" | "fd_filestat_get" | "fd_filestat_set_times")
+      ) {
+      guard registered_imports.resolve(entry.mod_name, entry.name)
+        is Some(Func(address)) &&
+        store.get_func_inst(address) is HostFunc(original) else {
+        raise @vm.UnknownImport(entry.mod_name, entry.name)
+      }
+      @vm.ExternVal::Func(
+        store.alloc_host_func_with_caller(
+          (caller, args) => {
+            try {
+              if entry.name.has_prefix("path_") {
+                return [
+                  I32(
+                    self.wasi_path_call(
+                      policy,
+                      context,
+                      guest_memory(caller),
+                      entry.name,
+                      args,
+                    ),
+                  ),
+                ]
+              }
+              if context.get_file(i32(args[0])) is Some(file) &&
+                file.file_type is Directory {
+                let dir = self.wasi_directory(file)
+                let write = entry.name == "fd_filestat_set_times"
+                self.wasi_authorize(policy, dir, dir, read=!write, write~)
+              }
+              original(caller, args)
+            } catch {
+              WasiFailure(code) => [I32(code)]
+              error => raise import_error(error)
+            }
+          },
+          func_type=store.get_func_type(address),
+        ),
+      )
     } else {
       imports
       .resolve(entry.mod_name, entry.name)
@@ -209,8 +264,28 @@ fn import_signature(module_name : String, name : String) -> @wasm.FuncType? {
     ReadOnlyArray[@wasm.ValueType],
     ReadOnlyArray[@wasm.ValueType],
   ) = match (module_name, name) {
-    ("moonbitlang/core", "env/current_exe" | "env/current_exe_dir") =>
-      ([], [I64])
+    (
+      "moonbitlang/core",
+      "env/current_exe"
+      | "env/current_exe_dir"
+      | "env/current_dir",
+    ) => ([], [I64])
+    ("moonbitlang/core", "env/get_env_var") => ([I32, I32], [I64])
+    ("moonbitlang/core", "env/set_env_var") => ([I32, I32, I32, I32], [I32])
+    ("moonbitlang/core", "env/unset_env_var") => ([I32, I32], [I32])
+    ("moonbitlang/core", "time/windows/get_dynamic_time_zone_information") =>
+      ([I32], [I32])
+    (
+      "moonbitlang/core",
+      "time/windows/get_time_zone_metadata"
+      | "time/windows/get_time_zone_information_for_year",
+    ) => ([I64, I32, I32], [I32])
+    (
+      "moonbitlang/core",
+      "time/windows/get_current_time_zone_rule"
+      | "time/windows/get_dynamic_time_zone_information_effective_years",
+    ) => ([I64, I32], [I32])
+    ("moonbitlang/core", "time/windows/free_time_zone") => ([I64], [I32])
     ("moonbit:ffi/memory-sanitizer", name) =>
       match name {
         "register-object-alloc" => ([I32, I32], [])
@@ -337,15 +412,14 @@ fn Context::dispatch_impl(
       } else {
         path
       }
-      let bytes = if @sys.platform is Windows {
-        @utf16.encode(path + "\u0000", endianness=Little, bom=false)
-      } else {
-        @utf8.encode(path + "\u0000")
-      }
+      let bytes = @sys.native_bytes(path + "\u0000")
       let handle = self.runtime.handles.allocate()
       self.runtime.async_host.buffers[handle] = bytes.to_fixedarray()
       [I64(handle)]
     }
+    ("moonbitlang/core", name) if name.has_prefix("env/") =>
+      self.core_environment(caller, name, args)
+    ("moonbitlang/core", name) => self.windows_time(caller, name, args)
     ("moonbit:ffi/memory-sanitizer", _) => self.memory_sanitizer(name, args)
     ("spectest", "print_char") | ("moonbit", "string_to_js_string") => {
       let unit = i32(args[0])

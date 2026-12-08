@@ -6,7 +6,7 @@ pub fn os_path(path : String) -> Bytes raise OSError {
   if platform is Windows {
     @utf16.encode(path, endianness=Little, bom=false) + b"\x00\x00"
   } else {
-    @utf8.encode(path) + b"\x00"
+    native_bytes(path) + b"\x00"
   }
 }
 

@@ -56,6 +56,18 @@ for target in "${targets[@]}"; do
   test "$status" -eq 17
   cmp "$scratch/expected" "$scratch/actual"
 
+  # A leading response file expands once, with the inline suffix kept literal.
+  printf '\357\273\277"%s" -- "two words" "" @literal' "${program#"$PWD/"}" > "$scratch/args"
+  status=0
+  moonrun "$program" -- 'two words' '' @literal --no-stack-trace > "$scratch/expected" || status=$?
+  test "$status" -eq 17
+  status=0
+  response_path="$scratch/args"
+  if command -v cygpath >/dev/null; then response_path="$(cygpath -w "$response_path")"; fi
+  "$runner" "@$response_path" --no-stack-trace > "$scratch/actual" || status=$?
+  test "$status" -eq 17
+  cmp "$scratch/expected" "$scratch/actual"
+
   program="$fixtures/_build/$target/debug/build/files_core/files_core.wasm"
   mkdir "$scratch/files"
   moonrun "$program" "$scratch/files" > "$scratch/expected"
@@ -102,8 +114,11 @@ for target in "${targets[@]}"; do
     printf '%s\n' '{"fs":{"read":["*"],"write":["*"]},"process":{"spawn":true}}' > "$scratch/child-policy.json"
     # Each CLI reads the .mbtx syntax it supports; the grants are identical.
     printf '%s\n' '---' 'permission(' '  fs: { "read": ["."] },' '  env: { "from_host": ["*"] },' '  process: { "spawn": true },' ')' '---' 'fn main {}' > "$scratch/official-policy.mbtx"
+    printf '%s\n' '{"fs":{"write":["*",{"glob":"!forbidden"}]},"process":{"spawn":true}}' > "$scratch/glob-parent.json"
     for parent in "$runner" "$official"; do
       for child in "$runner" "$official"; do
+        cp "$child" "$scratch/moonrun.exe"
+        "$parent" --policy "$scratch/glob-parent.json" "$program" "$scratch/moonrun.exe" "$program" "$scratch/child-policy.json" "$scratch/forbidden"
         cp "$child" "$scratch/moonx.exe"
         for format in json toml mbtx; do
           policy="$scratch/parent-policy.$format"

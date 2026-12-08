@@ -10,8 +10,8 @@ pub struct Policy {
 
 ///|
 priv struct RuleGroup {
-  read : Array[String]
-  write : Array[String]
+  read : Array[FileRule]
+  write : Array[FileRule]
   dns : Array[DnsRule]
   connect : Array[SocketRule]
   bind : Array[SocketRule]
@@ -85,17 +85,8 @@ pub fn Policy::from_json(
 fn Policy::from_value(value : Json, source_dir : String) -> Policy raise {
   let fields = policy_fields(value, ["fs", "net", "env", "process"])
   let fs = policy_section(fields.get("fs"), ["read", "write"])
-  let roots = fn(value : Json?) -> Array[String] raise {
-    policy_strings(value).map(root => {
-      if root == "*" {
-        root
-      } else {
-        @sys.realpath(@working_directory.resolve_from(source_dir, root))
-      }
-    })
-  }
-  let read = roots(fs.get("read"))
-  let write = roots(fs.get("write"))
+  let read = file_rules(fs.get("read"), source_dir)
+  let write = file_rules(fs.get("write"), source_dir)
   let net = policy_section(fields.get("net"), ["dns", "connect", "bind"])
   let dns = policy_strings(net.get("dns")).map(DnsRule::parse)
   let connect = policy_strings(net.get("connect")).map(SocketRule::parse)

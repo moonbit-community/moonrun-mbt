@@ -3,11 +3,18 @@ pub fn HostProcess::spawn_child(
   self : HostProcess,
   spawn : SpawnOptions,
 ) -> @resource.Task raise {
+  if spawn.command.contains_char('\u0000') ||
+    spawn.cwd.contains_char('\u0000') ||
+    spawn.args.any(arg => arg.contains_char('\u0000')) {
+    raise @sys.Invalid
+  }
   if self.policy is Some(policy) &&
     !policy.allows_process(spawn.command, spawn.args) {
     self.stdio.deny("process spawn")
   }
-  let inherited = self.policy.filter(_ => @policy.invokes_moonx(spawn.command))
+  let inherited = self.policy.filter(_ => {
+    @policy.invokes_policy_recipient(spawn.command)
+  })
   let environment = if inherited is Some(_) {
     spawn.env.filter(entry => {
       let key = entry[:entry.find("=").unwrap_or(entry.length())].to_owned()
@@ -24,13 +31,15 @@ pub fn HostProcess::spawn_child(
   let transfer = inherited
     .map(policy => @utf8.encode(policy.inherited_json()))
     .unwrap_or(b"")
-  let parts = [spawn.command, spawn.cwd, ..spawn.args, ..environment, ""]
-  let text = parts.map(truncate_nul).join("\u0000") + "\u0000"
-  let input = if @sys.platform is Windows {
-    @utf16.encode(text, endianness=Little, bom=false)
-  } else {
-    @utf8.encode(text)
-  }
+  let parts = [
+    spawn.command,
+    spawn.cwd,
+    ..spawn.args,
+    ..environment.map(truncate_nul),
+    "",
+  ]
+  let text = parts.join("\u0000") + "\u0000"
+  let input = @sys.native_bytes(text)
   let descriptors = spawn.stdio.map(fd => {
     fd.map(fd => fd.native()).unwrap_or_else(@sys.invalid_native_fd)
   })

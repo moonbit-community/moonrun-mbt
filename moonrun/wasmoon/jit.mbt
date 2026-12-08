@@ -19,21 +19,13 @@ fn prepare_jit(
       | RefFuncTyped(_)
       | RefNullFuncTyped(_)))
     })
-  let failure = Ref("JIT compilation failed")
   // Compile the original binary to preserve source-map instruction offsets.
-  guard @compiler.compile_module(
-      bytes,
-      opt_level=2,
-      nan_canonicalization=store.nan_canonicalization,
-      on_progress=progress => {
-        if progress.message is Some(message) {
-          failure.val = message
-        }
-        None
-      },
-    )
-    is Some(artifact) else {
-    raise @vm.LinkErrorDetail(failure.val)
+  let artifact = @compiler.compile_module(
+    bytes,
+    opt_level=2,
+    nan_canonicalization=store.nan_canonicalization,
+  ) catch {
+    err => raise @vm.LinkErrorDetail(Show::to_string(err))
   }
   let loaded = @compiler.verify_compiled_jit_artifact(artifact)
   let module_ = @jit.JITModule::load_artifact_with_imports(

@@ -35,10 +35,10 @@ tar -cf - --exclude=.git --exclude=_build --exclude=target \
 for target in "${targets[@]}"; do
   printf 'Official core baseline (%s): %s\n' "$target" "$core"
   MOON_WORK=off MOONRUN_OVERRIDE="$official" \
-    moon -C "$scratch" test --target "$target" -j 4
+    moon -C "$scratch" test --target "$target" -j 1
   # Reuse the same artifacts and the official test driver's result handling,
   # including expected panics, snapshots, and the library's skipped tests.
   printf 'MoonBit moonrun core comparison (%s)\n' "$target"
   MOON_WORK=off MOONRUN_OVERRIDE="$runner" \
-    moon -C "$scratch" test --target "$target" -j 4
+    moon -C "$scratch" test --target "$target" -j 1
 done

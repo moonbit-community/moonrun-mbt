@@ -44,7 +44,7 @@ pub fn Context::execute(
         Some(code) => Some(code)
         None =>
           match self.wasi_context {
-            Some(context) => context.get_exit_code()
+            Some(context) => context.exit_code
             None => None
           }
       }

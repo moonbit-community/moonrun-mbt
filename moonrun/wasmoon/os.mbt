@@ -89,7 +89,7 @@ fn Context::common_async_import(
       host.stdio_handles[id] = handle
       [I64(handle)]
     }
-    "fd_util/kind_of_fd" => {
+    "fd_util/kind_of_fd" | "stdio/kind_of_fd" => {
       guard host.fds.get(i64(args[0])) is Some(fd) else {
         host.async_errno = @sys.bad_fd_errno
         return [I32(-1)]
@@ -102,11 +102,26 @@ fn Context::common_async_import(
         ) {
         return [I32(5)]
       }
-      let stat = @native_jobs.packed_stat(fd.native(), 1, 16)
+      let stat = @native_jobs.packed_stat(fd.native(), 1, 16) catch {
+        @sys.OSError(code, ..) => {
+          host.async_errno = code
+          return [I32(-1)]
+        }
+        error => raise error
+      }
       guard stat is [u32le(_), u32le(1), i64le(kind)] else {
         raise @vm.TypeMismatch
       }
-      [I32(kind.to_int())]
+      // The legacy query predates Console and reports a character device.
+      [
+        I32(
+          if name == "fd_util/kind_of_fd" && kind == 8 {
+            7
+          } else {
+            kind.to_int()
+          },
+        ),
+      ]
     }
     name if name.has_prefix("os_error/is_") => {
       let error = @sys.OSError(i32(args[0]), context="")
@@ -141,7 +156,7 @@ fn common_async_signature(name : String) -> @wasm.FuncType? {
     "runtime/exit" | "runtime/terminate_process_by_signal" => ([I32], [])
     "os_error/errno_to_string" | "stdio/get_stdio_handle" => ([I32], [I64])
     "os_error/free_errno_str" => ([I64], [])
-    "fd_util/kind_of_fd" => ([I64], [I32])
+    "fd_util/kind_of_fd" | "stdio/kind_of_fd" => ([I64], [I32])
     "os_string/decode_len" => ([I64, I32, I32], [I32])
     "os_string/decode" => ([I64, I32, I32, I32, I32], [])
     "signal/get_signal_by_index" | "signal/set_console_control_handler" =>

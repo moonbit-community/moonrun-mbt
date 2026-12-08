@@ -106,3 +106,76 @@ test "file-backed executable origin survives removal and a different run cwd" {
   @sys.remove(path)
   assert_eq(program.run(cwd=directory + "/other"), Completed)
 }
+
+///|
+test "core environment handles snapshot native bytes and report faults" {
+  let source =
+    #|(module
+    #| (import "moonbitlang/core" "env/current_dir" (func $cwd (result i64)))
+    #| (import "moonbitlang/core" "env/get_env_var" (func $get (param i32 i32) (result i64)))
+    #| (import "moonbitlang/core" "env/set_env_var" (func $set (param i32 i32 i32 i32) (result i32)))
+    #| (import "moonbitlang/core" "env/unset_env_var" (func $unset (param i32 i32) (result i32)))
+    #| (import "moonbitlang/async" "c_buffer/is_null" (func $null (param i64) (result i32)))
+    #| (import "moonbitlang/async" "c_buffer/c_buffer_get" (func $byte (param i64 i32) (result i32)))
+    #| (import "moonbitlang/async" "c_buffer/free" (func $free (param i64)))
+    #| (import "moonbitlang/async" "os_error/get_errno" (func $errno (result i32)))
+    #| (memory 1)
+    #| (data (i32.const 0) "KEYBYTES")
+    #| (data (i32.const 16) "\ff\db")
+    #| (func (export "_start") (local $snapshot i64) (local $empty i64)
+    #|    call $cwd call $free
+    #|    i32.const 0 i32.const KEYLEN i32.const 16 i32.const 2 call $set if unreachable end
+    #|    i32.const 0 i32.const KEYLEN call $get local.set $snapshot
+    #|    i32.const 0 i32.const KEYLEN i32.const 0 i32.const 0 call $set if unreachable end
+    #|    i32.const 0 i32.const KEYLEN call $get local.tee $empty call $null if unreachable end
+    #|    local.get $empty call $free
+    #|    i32.const 0 i32.const KEYLEN call $unset if unreachable end
+    #|    i32.const 0 i32.const KEYLEN call $get call $null i32.eqz if unreachable end
+    #|    call $errno i32.const MISSING i32.ne if unreachable end
+    #|    i32.const -1 i32.const 1 call $get call $null i32.eqz if unreachable end
+    #|    call $errno i32.const FAULT i32.ne if unreachable end
+    #|    local.get $snapshot i32.const 0 call $byte i32.const 255 i32.ne if unreachable end
+    #|    local.get $snapshot call $free))
+  let windows = @sys.platform is Windows
+  let source = source
+    .replace(old="KEYBYTES", new=if windows { "K\\00" } else { "K" })
+    .replace_all(old="KEYLEN", new=if windows { "2" } else { "1" })
+    .replace(old="MISSING", new=if windows { "203" } else { "2" })
+    .replace(old="FAULT", new=@sys.fault_errno.to_string())
+  assert_eq(compile(source).run(env={}), Completed)
+}
+
+///|
+test "Windows timezone imports link portably and validate handle lifetimes" {
+  let imports =
+    #| (import "moonbitlang/core" "time/windows/get_dynamic_time_zone_information" (func $capture (param i32) (result i32)))
+    #| (import "moonbitlang/core" "time/windows/get_time_zone_metadata" (func $meta (param i64 i32 i32) (result i32)))
+    #| (import "moonbitlang/core" "time/windows/get_current_time_zone_rule" (func $rule (param i64 i32) (result i32)))
+    #| (import "moonbitlang/core" "time/windows/get_dynamic_time_zone_information_effective_years" (func $years (param i64 i32) (result i32)))
+    #| (import "moonbitlang/core" "time/windows/get_time_zone_information_for_year" (func $year (param i64 i32 i32) (result i32)))
+    #| (import "moonbitlang/core" "time/windows/free_time_zone" (func $free (param i64) (result i32)))
+  let body = if @sys.platform is Windows {
+    (
+      #| i32.const 65535 call $capture i32.const 487 i32.ne if unreachable end
+      #| i32.const 0 call $capture if unreachable end
+      #| i32.const 0 i64.load local.set $zone
+      #| local.get $zone i32.const 16 i32.const 2 call $meta i32.const 122 i32.ne if unreachable end
+      #| local.get $zone i32.const 16 i32.const 264 call $meta if unreachable end
+      #| local.get $zone i32.const 16 call $rule if unreachable end
+      #| local.get $zone i32.const 65536 i32.const 16 call $year i32.const 87 i32.ne if unreachable end
+      #| local.get $zone call $free if unreachable end
+      #| local.get $zone call $free i32.const 6 i32.ne if unreachable end
+    )
+  } else {
+    (
+      $| i32.const 0 call $capture i32.const \{@sys.errno_ENOTSUP} i32.ne if unreachable end
+      $| i64.const 0 call $free i32.const \{@sys.errno_ENOTSUP} i32.ne if unreachable end
+    )
+  }
+  assert_eq(
+    compile(
+      "(module \{imports} (memory 1) (func (export \"_start\") (local $zone i64) \{body}))",
+    ).run(),
+    Completed,
+  )
+}

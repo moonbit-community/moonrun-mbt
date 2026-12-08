@@ -46,7 +46,7 @@ test "v3 transfer rejects rules it cannot enforce" {
     #|{"fs":{"read":[{"kind":"any"}],"write":[]},"net":{"dns":[],"bind":[],"connect":[]},"process":{"kind":"allow_all"}}
   let exclusion = group.replace(
     old="{\"kind\":\"any\"}",
-    new="{\"kind\":\"exclude_glob\",\"value\":{\"base\":{\"Unix\":[47]},\"pattern\":\"secret\"}}",
+    new="{\"kind\":\"exclude_glob\",\"value\":{\"base\":{\"Unix\":[47]},\"pattern\":\"../secret\"}}",
   )
   for
     source in [
@@ -75,4 +75,34 @@ test "legacy inheritance remains readable and v3 excludes environment provisioni
     decoded.environment({ "TOKEN": "provided" }).get("TOKEN"),
     Some("provided"),
   )
+}
+
+///|
+test "glob grants and exclusions survive policy inheritance and intersection" {
+  let dir = @sys.realpath(@env.current_dir().unwrap())
+  let source =
+    #|{"fs":{"read":[{"glob":"**/*.{mbt,txt}"},{"glob":"!private/**"}],"write":[{"glob":"out/[!x]?.txt"}]}}
+  let rules = Policy::from_json(source, source_dir=dir)
+  let parent = Policy::from_json(
+    "{\"fs\":{\"read\":[\"*\"],\"write\":[\"*\"]}}",
+  )
+  let inherited = Policy::from_inherited_json(
+    parent.intersect(rules).inherited_json(),
+  )
+  for policy in [rules, inherited] {
+    for
+      (file, read, write) in [
+        ("a.mbt", true, false),
+        ("private/a.txt", false, false),
+        ("out/ab.txt", true, true),
+        ("out/xb.txt", true, false),
+        ("deep/b/c.mbt", true, false),
+        ("other.bin", false, false),
+        ("out/a长.txt", true, false),
+      ] {
+      let path = @path.Path(dir).join(@path.Path(file)).to_string()
+      assert_eq(policy.allows_path(path, read=true, write=false), read)
+      assert_eq(policy.allows_path(path, read=false, write=true), write)
+    }
+  }
 }

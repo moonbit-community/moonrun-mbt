@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/string",
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",

@@ -5,6 +5,7 @@ pub struct Runtime {
   env : Map[String, String]
   cwd : String
   executable : String?
+  time_zones : Map[Int64, FixedArray[Byte]]
   policy : @policy.Policy?
   handles : @handles.Handles
   stdio : @stdio.Stdio
@@ -36,6 +37,7 @@ pub fn Runtime::Runtime(
     env,
     cwd,
     executable,
+    time_zones: Map([]),
     policy,
     handles,
     stdio,
@@ -64,6 +66,7 @@ pub fn Runtime::leak_summary(self : Runtime) -> String? {
     .count()
   let counts = [
     ("tls_connections", host.tls_connections.length()),
+    ("windows_time_zones", self.time_zones.length()),
     ("c_buffers", host.buffers.length()),
     ("addr_infos", host.address_info.length()),
     ("io_results", host.io_results.length()),

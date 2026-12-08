@@ -116,6 +116,7 @@ fn Context::filesystem(
           Text(
             @environment.environment_entry(self.runtime.env, self.text(args[0]))
             .map(entry => entry.1)
+            .filter(text => !text.iter().any(c => c.to_int().is_surrogate()))
             .unwrap_or(""),
           ),
         ),
@@ -134,32 +135,33 @@ fn Context::filesystem(
           },
         ),
       ]
-    "set_env_var" => {
-      @environment.set_environment_entry(
-        self.runtime.env,
-        self.text(args[0]),
-        self.text(args[1]),
-      )
-      self.sync_wasi_environment()
-      []
-    }
-    "unset_env_var" => {
-      if @environment.environment_entry(self.runtime.env, self.text(args[0]))
-        is Some((key, _)) {
-        self.runtime.env.remove(key)
+    "set_env_var" | "unset_env_var" => {
+      let value = if name == "set_env_var" {
+        Some(self.text(args[1]))
+      } else {
+        None
       }
-      self.sync_wasi_environment()
+      ignore(self.mutate_environment(self.text(args[0]), value))
       []
     }
     "get_env_vars" => {
       let values = []
       for key, value in self.runtime.env {
-        values.push(key)
-        values.push(value)
+        if !key.iter().any(c => c.to_int().is_surrogate()) &&
+          !value.iter().any(c => c.to_int().is_surrogate()) {
+          values.push(key)
+          values.push(value)
+        }
       }
       [self.put(Strings(values))]
     }
-    "current_dir" => [self.put(Text(self.runtime.cwd))]
+    "current_dir" => {
+      self.runtime.filesystem.authorize_path(self.runtime.cwd) catch {
+        @sys.OSError(_, ..) => return [self.put(Text(""))]
+        err => raise err
+      }
+      [self.put(Text(@sys.native_display(self.runtime.cwd)))]
+    }
     "get_file_content" =>
       [self.put(Bytes(self.filesystem_results.file_content))]
     "get_dir_files" =>
@@ -283,7 +285,9 @@ fn Context::sync_wasi_environment(self : Context) -> Unit {
   if self.wasi_context is Some(context) {
     context.env.clear()
     for key, value in self.runtime.env {
-      context.env.push("\{key}=\{value}")
+      context.env.push(
+        "\{@sys.native_display(key)}=\{@sys.native_display(value)}",
+      )
     }
   }
 }
