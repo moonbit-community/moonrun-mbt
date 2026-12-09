@@ -126,6 +126,7 @@ struct job {
 struct worker {
 #ifdef _WIN32
   HANDLE thread, event;
+  SRWLOCK assignment_lock;
 #else
   pthread_t thread;
   pthread_mutex_t mutex;
@@ -171,7 +172,7 @@ static struct worker *get_current_worker(void) {
 #define current_worker get_current_worker()
 static pthread_once_t cancellation_once = PTHREAD_ONCE_INIT;
 static struct sigaction previous_cancellation;
-static void notify_worker(struct worker *);
+
 static void cancellation_handler(int sig, siginfo_t *info, void *context) {
   struct worker *worker = current_worker;
   if (worker && worker->bus && load_atomic(&worker->state) == 1 &&
@@ -228,12 +229,12 @@ MOONBIT_FFI_EXPORT void moonrun_native_run_job(void *payload) {
 extern int moonrun_event_bus_post(void *, int64_t, int64_t, int);
 extern void moonrun_event_bus_retain(void *);
 extern void moonrun_event_bus_release(void *);
-static void notify_worker(struct worker *worker) {
+static void notify_worker(struct worker *worker, int result) {
   if (load_atomic(&worker->stopping)) return;
   if (!worker->bus && worker->notify == (HANDLE)-1) return;
 #ifdef _WIN32
   if (worker->bus) {
-    moonrun_event_bus_post(worker->bus, worker->source, worker->token, worker->token ? (worker->job->ret > 0 ? worker->job->ret : 0) : worker->id);
+    moonrun_event_bus_post(worker->bus, worker->source, worker->token, worker->token ? (result > 0 ? result : 0) : worker->id);
   } else {
     DWORD count;
     WriteFile(worker->notify, &worker->id, 4, &count, NULL);
@@ -277,9 +278,22 @@ static void *worker_loop(void *pointer)
     if (load_atomic(&worker->stopping)) break;
     moonrun_native_run_job(worker->job->payload);
     /* Release publishes both job output and errno before the notification. */
+    /* The VM may release the job as soon as it observes state 2. Finish
+     * notifying the old assignment before a wake can change its id or notice. */
+    int result = worker->job->ret;
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&worker->assignment_lock);
+#else
+    pthread_mutex_lock(&worker->mutex);
+#endif
     store_atomic(&worker->inside_cancellable_region, 0);
     store_atomic(&worker->state, 2);
-    notify_worker(worker);
+    notify_worker(worker, result);
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&worker->assignment_lock);
+#else
+    pthread_mutex_unlock(&worker->mutex);
+#endif
   }
 #ifdef _WIN32
   current_worker = NULL;
@@ -297,6 +311,7 @@ MOONBIT_FFI_EXPORT void *moonrun_native_worker_start(void *payload, int32_t id,
   worker->source = source; worker->token = token;
   moonrun_event_bus_retain(bus);
 #ifdef _WIN32
+  InitializeSRWLock(&worker->assignment_lock);
   worker->event = CreateEventW(NULL, FALSE, TRUE, NULL);
   if (!worker->event) { moonrun_event_bus_release(bus); free(worker); return NULL; }
   worker->thread = CreateThread(NULL, 0, worker_loop, worker, 0, NULL);
@@ -330,6 +345,34 @@ MOONBIT_FFI_EXPORT void *moonrun_native_worker_start(void *payload, int32_t id,
   }
 #endif
   return worker;
+}
+/* Only completed pool workers can be assigned again. The completion pipe
+ * or event bus belongs to the worker for its entire lifetime. */
+MOONBIT_FFI_EXPORT int moonrun_native_worker_restart(struct worker *worker,
+    void *payload, int32_t id) {
+#ifdef _WIN32
+  AcquireSRWLockExclusive(&worker->assignment_lock);
+#else
+  pthread_mutex_lock(&worker->mutex);
+#endif
+  int ready = load_atomic(&worker->state) == 2;
+  if (ready) {
+    worker->job = JOB_HEADER(payload);
+    worker->id = id;
+    store_atomic(&worker->notice, 0);
+    store_atomic(&worker->state, 0);
+#ifdef _WIN32
+    SetEvent(worker->event);
+#else
+    pthread_cond_signal(&worker->condition);
+#endif
+  }
+#ifdef _WIN32
+  ReleaseSRWLockExclusive(&worker->assignment_lock);
+#else
+  pthread_mutex_unlock(&worker->mutex);
+#endif
+  return ready;
 }
 MOONBIT_FFI_EXPORT int moonrun_native_worker_done(struct worker *worker) { return load_atomic(&worker->state) == 2; }
 MOONBIT_FFI_EXPORT void moonrun_native_worker_cancel(struct worker *worker) {

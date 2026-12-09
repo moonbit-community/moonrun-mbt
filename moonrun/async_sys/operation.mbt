@@ -175,6 +175,13 @@ pub extern "C" fn start_worker(
 ) -> Worker = "moonrun_native_worker_start"
 
 ///|
+pub extern "C" fn Worker::restart(
+  self : Worker,
+  job : NativeJob,
+  id : Int32,
+) -> Bool = "moonrun_native_worker_restart"
+
+///|
 pub extern "C" fn Worker::done(self : Worker) -> Bool = "moonrun_native_worker_done"
 
 ///|

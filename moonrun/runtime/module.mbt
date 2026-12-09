@@ -1,8 +1,7 @@
 ///|
 /// A validated module. Each run creates fresh guest and host state.
 pub struct Module {
-  priv code : @wasm.Module
-  priv bytes : Bytes
+  priv input : @compiler.ValidatedJITInput
   priv name : String
   priv executable : String?
   priv source_map : @source_map.SourceMap?
@@ -13,9 +12,8 @@ pub fn Module::from_bytes(
   bytes : Bytes,
   name~ : String = "<module>",
 ) -> Module raise {
-  let code = @parser.parse_module(bytes)
-  @validator.validate_module(code)
-  { code, bytes, name, executable: None, source_map: None, }
+  let input = @compiler.ValidatedJITInput::parse(bytes)
+  { input, name, executable: None, source_map: None, }
 }
 
 ///|
@@ -104,10 +102,9 @@ pub fn Module::run(
     }
   })
   defer context.close()
-  let result = context.execute(
+  let result = context.execute_validated(
     linker,
-    self.code,
-    self.bytes,
+    self.input,
     selection,
     stack_size=stack_size * 1024L,
     no_stack_trace~,

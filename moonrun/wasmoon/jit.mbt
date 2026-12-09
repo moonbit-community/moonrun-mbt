@@ -1,7 +1,7 @@
 ///|
 fn prepare_jit(
   code : @wasm.Module,
-  bytes : Bytes,
+  input : JITInput,
   store : @vm.Store,
   instance : @vm.ModuleInstance,
   stack_size : Int64,
@@ -20,11 +20,21 @@ fn prepare_jit(
       | RefNullFuncTyped(_)))
     })
   // Compile the original binary to preserve source-map instruction offsets.
-  let artifact = @compiler.compile_module(
-    bytes,
-    opt_level=2,
-    nan_canonicalization=store.nan_canonicalization,
-  ) catch {
+  let artifact = try {
+    match input {
+      Raw(bytes) =>
+        @compiler.compile_module(
+          bytes,
+          opt_level=2,
+          nan_canonicalization=store.nan_canonicalization,
+        )
+      Validated(accepted) =>
+        accepted.compile(
+          opt_level=2,
+          nan_canonicalization=store.nan_canonicalization,
+        )
+    }
+  } catch {
     err => raise @vm.LinkErrorDetail(Show::to_string(err))
   }
   let loaded = @compiler.verify_compiled_jit_artifact(artifact)

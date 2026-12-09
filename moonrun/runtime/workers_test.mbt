@@ -1,5 +1,5 @@
 ///|
-test "guest worker completion is delivered through its own event bus" {
+test "a reused worker delivers each assignment id through its event bus" {
   let source =
     #|(module
     #| (import "moonbitlang/async" "event_bus/create" (func $bus (result i64)))
@@ -7,28 +7,39 @@ test "guest worker completion is delivered through its own event bus" {
     #| (import "moonbitlang/async" "thread_pool/init_thread_pool" (func $init (param i64) (result i64)))
     #| (import "moonbitlang/async" "thread_pool/make_sleep_job" (func $sleep (param i32) (result i64)))
     #| (import "moonbitlang/async" "thread_pool/spawn_worker" (func $spawn (param i32 i64) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/wake_worker" (func $wake (param i64 i32 i64)))
+    #| (import "moonbitlang/async" "thread_pool/free_job" (func $free (param i64)))
     #| (import "moonbitlang/async" "thread_pool/cancel_worker_with_retry" (func $status (param i64) (result i32)))
     #| (import "moonbitlang/async" "thread_pool/job_get_ret" (func $ret (param i64) (result i32)))
     #| (import "moonbitlang/async" "thread_pool/fetch_completion/unix" (func $fetch (param i64 i32 i32) (result i32)))
     #| (import "moonbitlang/async" "event_bus/get_event" (func $event (param i64 i32) (result i64)))
     #| (import "moonbitlang/async" "event_bus/event_bytes_transferred/windows" (func $bytes (param i64) (result i32)))
     #| (memory (export "memory") 1)
-    #| (func (export "_start") (local $bus i64) (local $source i64) (local $job i64) (local $worker i64)
+    #| (func (export "_start") (local $bus i64) (local $source i64) (local $job i64) (local $worker i64) (local $id i32)
     #|   call $bus local.tee $bus call $init local.set $source
     #|   i32.const 10 call $sleep local.set $job
     #|   i32.const 42 local.get $job call $spawn local.set $worker
+    #|   i32.const 42 local.set $id
+    #|   loop $again
     #|   local.get $bus i32.const 1000 call $wait
     #|   i32.const 1 i32.lt_s if unreachable end
     #|   COMPLETION
     #|   local.get $worker call $status i32.const 2 i32.ne if unreachable end
-    #|   local.get $job call $ret if unreachable end))
+    #|   local.get $job call $ret if unreachable end
+    #|   local.get $job call $free
+    #|   local.get $id i32.const 50 i32.lt_s if
+    #|     local.get $id i32.const 1 i32.add local.set $id
+    #|     i32.const 0 call $sleep local.set $job
+    #|     local.get $worker local.get $id local.get $job call $wake
+    #|     br $again
+    #|   end end))
   let program = compile(
     source.replace(
       old="COMPLETION",
       new=if @sys.platform is Windows {
-        "local.get $bus i32.const 0 call $event call $bytes i32.const 42 i32.ne if unreachable end"
+        "local.get $bus i32.const 0 call $event call $bytes local.get $id i32.ne if unreachable end"
       } else {
-        "local.get $source i32.const 0 i32.const 1 call $fetch i32.const 4 i32.ne if unreachable end i32.const 0 i32.load i32.const 42 i32.ne if unreachable end"
+        "local.get $source i32.const 0 i32.const 1 call $fetch i32.const 4 i32.ne if unreachable end i32.const 0 i32.load local.get $id i32.ne if unreachable end"
       },
     ),
   )

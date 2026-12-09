@@ -130,35 +130,42 @@ pub fn AsyncHost::start_worker(
 ) -> Unit raise {
   guard !job.running &&
     job.result is None &&
+    (worker.task is None || worker.done) &&
     (
       worker.completion is Some(_) ||
       (self.pool is Some(pool) && !pool.closed && !pool.bus.closed)
     ) else {
     raise @sys.Invalid
   }
-  if worker.task is Some(task) {
-    task.close()
-    worker.task = None
-  }
   let work = job.prepare()
+  errdefer work.close()
+  match worker.task {
+    Some(task) => {
+      guard task.restart(work.operation.raw(), id) else { raise @sys.Invalid }
+    }
+    None => {
+      let (notify, bus, source) = match worker.completion {
+        Some(fd) => (fd.native(), @sys.null_event_bus(), 0L)
+        None => {
+          let pool = self.pool.unwrap()
+          (pool.write, pool.bus.native, pool.source)
+        }
+      }
+      let task = @sys.start_worker(
+        work.operation.raw(),
+        id,
+        notify,
+        bus,
+        source,
+        0L,
+      )
+      if task.is_null() {
+        @sys.check_errno("native worker startup")
+      }
+      worker.task = Some(task)
+    }
+  }
   job.work = Some(work)
-  let notify = match worker.completion {
-    Some(fd) => fd.native()
-    None => self.pool.unwrap().write
-  }
-  let bus = if worker.completion is Some(_) {
-    @sys.null_event_bus()
-  } else {
-    self.pool.map(pool => pool.bus.native).unwrap_or_else(@sys.null_event_bus)
-  }
-  let source = self.pool.map(pool => pool.source).unwrap_or(0L)
-  worker.task = Some(
-    @sys.start_worker(work.operation.raw(), id, notify, bus, source, 0L),
-  )
-  if worker.task is Some(task) && task.is_null() {
-    worker.task = None
-    @sys.check_errno("native worker startup")
-  }
   worker.job = Some(job)
   worker.done = false
   job.running = true

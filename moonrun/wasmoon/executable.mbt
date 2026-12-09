@@ -8,13 +8,66 @@ pub fn Context::execute(
   stack_size~ : Int64 = 16L * 1024L * 1024L,
   no_stack_trace~ : Bool = false,
 ) -> @termination.RunOutcome raise {
+  self.execute_module(
+    linker,
+    code,
+    Raw(bytes),
+    selection,
+    stack_size,
+    no_stack_trace,
+  )
+}
+
+///|
+/// Run a binary whose decoded instruction positions and validation evidence
+/// were retained together at load time.
+pub fn Context::execute_validated(
+  self : Context,
+  linker : @vm.Linker,
+  input : @compiler.ValidatedJITInput,
+  selection : Array[(String, Array[(UInt32, UInt32)])]?,
+  stack_size~ : Int64 = 16L * 1024L * 1024L,
+  no_stack_trace~ : Bool = false,
+) -> @termination.RunOutcome raise {
+  self.execute_module(
+    linker,
+    input.validated_module().snapshot(),
+    Validated(input),
+    selection,
+    stack_size,
+    no_stack_trace,
+  )
+}
+
+///|
+priv enum JITInput {
+  Raw(Bytes)
+  Validated(@compiler.ValidatedJITInput)
+}
+
+///|
+fn Context::execute_module(
+  self : Context,
+  linker : @vm.Linker,
+  code : @wasm.Module,
+  input : JITInput,
+  selection : Array[(String, Array[(UInt32, UInt32)])]?,
+  stack_size : Int64,
+  no_stack_trace : Bool,
+) -> @termination.RunOutcome raise {
   let imports = self.register(linker, code)
   let store = linker.get_store()
-  // Run start functions through the same driver as exported entries.
-  let instance = @executor.instantiate_module_with_imports_unstarted(
-    store, code, imports,
-  )
-  let jit = prepare_jit(code, bytes, store, instance, stack_size)
+  let instance = match input {
+    Raw(_) =>
+      @executor.instantiate_module_with_imports_unstarted(store, code, imports)
+    Validated(accepted) =>
+      @executor.instantiate_validated_module_with_imports_unstarted(
+        store,
+        accepted.validated_module(),
+        imports,
+      )
+  }
+  let jit = prepare_jit(code, input, store, instance, stack_size)
   defer jit.close()
   jit.install_hostcall_dispatcher(store, instance)
   let outcome : @termination.RunOutcome = try {

@@ -497,6 +497,7 @@ pub fn Worker::has_notice(Self) -> Bool
 pub fn Worker::id(Self) -> Int32
 pub fn Worker::is_null(Self) -> Bool
 pub fn Worker::poll(Self) -> Bool
+pub fn Worker::restart(Self, NativeJob, Int32) -> Bool
 pub fn Worker::take_notice(Self) -> Bool
 
 // Type aliases
