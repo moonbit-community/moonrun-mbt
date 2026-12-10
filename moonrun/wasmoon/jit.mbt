@@ -19,6 +19,9 @@ fn prepare_jit(
       | RefFuncTyped(_)
       | RefNullFuncTyped(_)))
     })
+  // Select the linear-memory profile even when producer and name sections are stripped.
+  let formbt = !instance.mem_addrs.is_empty() &&
+    code.types.all(type_ => type_.composite is Func(_))
   // Compile the original binary to preserve source-map instruction offsets.
   let artifact = try {
     match input {
@@ -26,11 +29,13 @@ fn prepare_jit(
         @compiler.compile_module(
           bytes,
           opt_level=2,
+          formbt~,
           nan_canonicalization=store.nan_canonicalization,
         )
       Validated(accepted) =>
         accepted.compile(
           opt_level=2,
+          formbt~,
           nan_canonicalization=store.nan_canonicalization,
         )
     }
