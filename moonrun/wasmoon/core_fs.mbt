@@ -269,7 +269,7 @@ fn Context::filesystem(
             raise @vm.AsyncHostError(diagnostic)
           }
         }
-        @utf8.Malformed(_) =>
+        @utf8.Malformed::_ =>
           raise @vm.AsyncHostError(
             "Failed to read file \{requested}: stream did not contain valid UTF-8",
           )

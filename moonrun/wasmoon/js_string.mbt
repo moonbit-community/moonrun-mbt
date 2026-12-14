@@ -157,10 +157,10 @@ fn is_i16_array(code : @wasm.Module, ty : @wasm.ValueType) -> Bool {
     is Some(
       {
         composite: Array(
-          { element: { storage_type: Packed(I16), mutable: true, }, }
+          { element: { storage_type: Packed(I16), mutable: true, }, },
         ),
         ..
-      }
+      },
     ) else {
     return false
   }

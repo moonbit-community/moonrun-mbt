@@ -15,9 +15,9 @@ preferred_target = "native"
 supported_targets = "native"
 
 import {
-  "Milky2018/wasmoon@0.22.0",
-  "Milky2018/wasmoon_jit@0.22.0",
-  "Milky2018/wasm_core@0.22.0",
+  "Milky2018/wasmoon@0.23.0",
+  "Milky2018/wasmoon_jit@0.23.0",
+  "Milky2018/wasm_core@0.23.0",
   "moonbitlang/regexp@0.3.7",
   "moonbitlang/x@0.5.10",
   "moonbit-community/moonrun-sqlite3@0.1.0",
