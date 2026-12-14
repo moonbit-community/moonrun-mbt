@@ -5,6 +5,32 @@ fn compile(source : String) -> @runtime.Module raise {
 }
 
 ///|
+test "private function slots stay distinct from mutable guest tables" {
+  let guest = compile(
+    (
+      #|(module
+      #| (type $t (func (result i32)))
+      #| (import "spectest" "print_char" (func $print (param i32)))
+      #| (memory 1)
+      #| (table 0 externref) (table 1 1 funcref) (table 1 1 funcref)
+      #| (elem (table 1) (i32.const 0) func $a)
+      #| (elem (table 2) (i32.const 0) func $a)
+      #| (elem declare func $b)
+      #| (func $a (type $t) i32.const 65)
+      #| (func $b (type $t) i32.const 66)
+      #| (func (export "_start")
+      #|   ref.null extern i32.const 1 table.grow 0 drop
+      #|   i32.const 0 ref.func $b table.set 2
+      #|   i32.const 0 call_indirect 1 (type $t) call $print
+      #|   i32.const 0 call_indirect 2 (type $t) call $print))
+    ),
+  )
+  let output = []
+  assert_eq(guest.run(stdout=bytes => output.push(bytes)), Completed)
+  assert_eq(output.fold(init=b"", (all, bytes) => all + bytes), b"AB")
+}
+
+///|
 fn waiting_guest(timeout : Int32) -> @runtime.Module raise {
   compile(
     (

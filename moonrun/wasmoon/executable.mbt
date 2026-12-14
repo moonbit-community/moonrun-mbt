@@ -21,18 +21,21 @@ pub fn Context::execute(
 ///|
 /// Run a binary whose decoded instruction positions and validation evidence
 /// were retained together at load time.
+/// Only set `closed_table` if the linker and all host callbacks leave
+/// non-exported guest tables untouched throughout the run.
 pub fn Context::execute_validated(
   self : Context,
   linker : @vm.Linker,
   input : @compiler.ValidatedJITInput,
   selection : Array[(String, Array[(UInt32, UInt32)])]?,
+  closed_table~ : Bool = false,
   stack_size~ : Int64 = 16L * 1024L * 1024L,
   no_stack_trace~ : Bool = false,
 ) -> @termination.RunOutcome raise {
   self.execute_module(
     linker,
     input.validated_module().snapshot(),
-    Validated(input),
+    Validated(input, closed_table~),
     selection,
     stack_size,
     no_stack_trace,
@@ -42,7 +45,7 @@ pub fn Context::execute_validated(
 ///|
 priv enum JITInput {
   Raw(Bytes)
-  Validated(@compiler.ValidatedJITInput)
+  Validated(@compiler.ValidatedJITInput, closed_table~ : Bool)
 }
 
 ///|
@@ -60,7 +63,7 @@ fn Context::execute_module(
   let instance = match input {
     Raw(_) =>
       @executor.instantiate_module_with_imports_unstarted(store, code, imports)
-    Validated(accepted) =>
+    Validated(accepted, ..) =>
       @executor.instantiate_validated_module_with_imports_unstarted(
         store,
         accepted.validated_module(),

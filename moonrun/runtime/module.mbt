@@ -106,6 +106,8 @@ pub fn Module::run(
     linker,
     self.input,
     selection,
+    // This run owns the Store. Built-in imports never write guest tables.
+    closed_table=true,
     stack_size=stack_size * 1024L,
     no_stack_trace~,
   )
