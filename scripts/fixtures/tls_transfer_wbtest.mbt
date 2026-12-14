@@ -33,7 +33,9 @@ async test "moonrun TLS handshake and large transfer" {
     client.write(message)
     @test.assert_eq(client.read_exactly(message.length()), message)
     @test.assert_eq(client.read_all(), b"")
-  })
+  }) catch {
+    err => fail("TLS transfer failed with \{@debug.to_string(err)}")
+  }
   @test.assert_eq(bindings.length(), 2)
   @test.assert_eq(bindings[0], bindings[1])
   assert_true(bindings[0].length() > 0)

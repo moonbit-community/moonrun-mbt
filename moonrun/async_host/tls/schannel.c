@@ -24,7 +24,7 @@ typedef struct {
   CredHandle credentials;
   CtxtHandle context;
   int credentials_live, context_live, mode, trust, manual_verify, finished, sni;
-  int shutdown, shutdown_applied, shutdown_done;
+  int shutdown, shutdown_applied, shutdown_done, peer_closed;
   int read, written, want_read, want_write;
   wchar_t *host;
   SecPkgContext_StreamSizes sizes;
@@ -172,7 +172,7 @@ static int handshake(tls_session *session, unsigned char *input, int length) {
       0, SECURITY_NATIVE_DREP, initial ? NULL : &in, 0, &session->context, &out, &attributes, NULL);
   session->context_live = SecIsValidHandle(&session->context);
   if (outgoing.pvBuffer) {
-    if (outgoing.cbBuffer) {
+    if (outgoing.cbBuffer && !(status == SEC_I_CONTEXT_EXPIRED && session->mode)) {
       session->pending = malloc(outgoing.cbBuffer);
       if (!session->pending) abort();
       memcpy(session->pending, outgoing.pvBuffer, outgoing.cbBuffer);
@@ -194,7 +194,12 @@ static int handshake(tls_session *session, unsigned char *input, int length) {
     return 0;
   }
   if (status == SEC_I_CONTINUE_NEEDED) { session->want_read = !session->pending_length; return -3; }
-  if (status == SEC_I_CONTEXT_EXPIRED) return -2;
+  if (status == SEC_I_CONTEXT_EXPIRED) {
+    session->peer_closed = 1;
+    if (!session->shutdown) return -2;
+    session->shutdown_done = 1;
+    return 0;
+  }
   return failure(session, "TLS handshake failed", status);
 }
 static int read_plain(tls_session *session, unsigned char *input, int length, unsigned char *plain, int capacity) {
@@ -204,8 +209,11 @@ static int read_plain(tls_session *session, unsigned char *input, int length, un
     SecBufferDesc desc = {SECBUFFER_VERSION, 4, buffers};
     SECURITY_STATUS status = DecryptMessage(&session->context, &desc, 0, NULL);
     if (status == SEC_E_INCOMPLETE_MESSAGE) { session->want_read = 1; return -3; }
-    if (status != SEC_E_OK && status != SEC_I_RENEGOTIATE && status != SEC_I_CONTEXT_EXPIRED)
-      return failure(session, "TLS plaintext read failed", status);
+    // Only successful data records consume input. Schannel's next handshake
+    // step handles the original token for shutdown or renegotiation.
+    if (status == SEC_I_CONTEXT_EXPIRED) { session->peer_closed = 1; return -2; }
+    if (status == SEC_I_RENEGOTIATE) { session->finished = 0; session->want_read = 1; return -4; }
+    if (status != SEC_E_OK) return failure(session, "TLS plaintext read failed", status);
     session->read = length;
     for (int i = 0; i < 4; ++i) {
       if (buffers[i].BufferType == SECBUFFER_EXTRA) session->read -= buffers[i].cbBuffer;
@@ -216,8 +224,6 @@ static int read_plain(tls_session *session, unsigned char *input, int length, un
         session->plain_length = buffers[i].cbBuffer;
       }
     }
-    if (status == SEC_I_CONTEXT_EXPIRED) return -2;
-    if (status == SEC_I_RENEGOTIATE) { session->read = 0; session->finished = 0; return -4; }
   }
   int count = session->plain_length - session->plain_offset;
   if (count > capacity) count = capacity;
@@ -279,7 +285,7 @@ MOONBIT_FFI_EXPORT int moonrun_tls_step(tls_session *session, int kind, unsigned
     return !result ? 0 : result == -3 ? (session->want_write ? 2 : 1) : result == -2 ? 4 : 3;
   }
   if (!plain_length) return 0;
-  if (kind == 3 && session->shutdown) return -2;
+  if (session->peer_closed || (kind == 3 && session->shutdown)) return -2;
   if (!session->finished) return -4;
   result = kind == 2 ? read_plain(session, input, input_length, plain, plain_length) : write_plain(session, plain, plain_length, output, output_length);
   if (kind == 2) drain(session, output, output_length);
