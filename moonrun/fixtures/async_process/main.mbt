@@ -48,7 +48,7 @@ async fn main {
   if windows {
     assert_eq(
       @process.run(shell, [
-        "/d", "/c", "echo child stdout&echo child stderr 1>&2",
+        "/d", "/c", "echo child stdout&1>&2 echo child stderr",
       ]).exit_code,
       0,
     )
