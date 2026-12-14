@@ -68,7 +68,7 @@ async fn main {
     let directory = @fs.tmpdir(prefix="moonrun-orphan-")
     defer @fs.remove(directory, recursive=true)
     let path = directory + "/result"
-    assert_eq(program.run(args=[path]), Completed)
+    assert_eq(program.run(args=[directory]), Completed)
     @async.with_timeout(5000, () => {
       while !@fs.exists(path) {
         @async.sleep(10)
