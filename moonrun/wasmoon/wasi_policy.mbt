@@ -22,11 +22,6 @@ extern "C" fn windows_full_path(path : Bytes) -> Bytes = "moonrun_windows_full_p
 #cfg(platform="windows")
 fn wasi_absolute(base : String, path : String) -> String raise {
   // Apply DOS path normalization before deriving a descriptor-relative name.
-  let base = if base.strip_prefix("\\\\?\\UNC\\") is Some(share) {
-    "\\\\" + share.to_owned()
-  } else {
-    base.strip_prefix("\\\\?\\").unwrap_or(base[:]).to_owned()
-  }
   let absolute = if path.is_empty() {
     base
   } else {
@@ -51,8 +46,15 @@ fn wasi_absolute(base : String, path : String) -> String {
 
 ///|
 fn wasi_live_path(fd : Int32) -> String raise {
-  @sys.directory_path(wasi_handle(fd)) catch {
+  let path = @sys.directory_path(wasi_handle(fd)) catch {
     _ => raise WasiFailure(@wasi.Errno::Acces.to_i32())
+  }
+  // Match the DOS paths returned by @sys.realpath before comparing directories.
+  guard @sys.platform is Windows else { return path }
+  if path.strip_prefix("\\\\?\\UNC\\") is Some(share) {
+    "\\\\" + share.to_owned()
+  } else {
+    path.strip_prefix("\\\\?\\").unwrap_or(path[:]).to_owned()
   }
 }
 
