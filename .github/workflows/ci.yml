@@ -43,7 +43,7 @@ jobs:
           esac
           moon version --all
           moon update
-          moon check --deny-warn
+          moon check --deny-warn --no-mbti
           moon build
           moon test
           moon fmt
