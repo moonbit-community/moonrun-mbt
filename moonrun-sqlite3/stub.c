@@ -1,7 +1,6 @@
 #include "sqlite3.h"
 #include <assert.h>
 #include <moonbit.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -40,7 +39,7 @@ moonbit_sqlite3_open_v2(
 }
 
 MOONBIT_FFI_EXPORT
-bool
+int32_t
 moonbit_sqlite3_is_null(sqlite3 *db) {
   return db == NULL;
 }
