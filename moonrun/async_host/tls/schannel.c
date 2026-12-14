@@ -8,6 +8,7 @@
 #define SECURITY_WIN32
 #define SCHANNEL_USE_BLACKLISTS
 #include <windows.h>
+#include <winternl.h>
 #include <security.h>
 #include <schannel.h>
 #include <wincrypt.h>
