@@ -972,7 +972,7 @@ static HANDLE native_open_at(
 
   static int access_flags[] = {
     GENERIC_READ,
-    GENERIC_WRITE,
+    GENERIC_WRITE | FILE_READ_ATTRIBUTES, // open_job_worker also queries the file kind
     GENERIC_READ | GENERIC_WRITE,
     FILE_LIST_DIRECTORY
   };
