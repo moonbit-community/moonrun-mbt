@@ -28,8 +28,7 @@ typedef struct {
   int read, written, want_read, want_write;
   wchar_t *host;
   SecPkgContext_StreamSizes sizes;
-  HCERTSTORE roots, server_store;
-  PCCERT_CONTEXT server_cert;
+  HCERTSTORE roots;
   unsigned char *pending, *plain, *blob;
   int pending_length, pending_offset, plain_length, plain_offset;
   char error[1024];
@@ -47,8 +46,6 @@ MOONBIT_FFI_EXPORT tls_session *moonrun_tls_new(void) {
 MOONBIT_FFI_EXPORT void moonrun_tls_free(tls_session *session) {
   if (session->context_live) DeleteSecurityContext(&session->context);
   if (session->credentials_live) FreeCredentialsHandle(&session->credentials);
-  if (session->server_cert) CertFreeCertificateContext(session->server_cert);
-  if (session->server_store) CertCloseStore(session->server_store, 0);
   if (session->roots) CertCloseStore(session->roots, 0);
   free(session->host); free(session->pending); free(session->plain); free(session->blob); free(session);
 }
@@ -58,9 +55,15 @@ static int credentials(tls_session *session, PCCERT_CONTEXT cert) {
       SP_PROT_TLS1_0_SERVER | SP_PROT_TLS1_1_SERVER : SP_PROT_TLS1_CLIENT;
   SCH_CREDENTIALS config = {0};
   config.dwVersion = SCH_CREDENTIALS_VERSION;
-  config.dwFlags = SCH_USE_STRONG_CRYPTO | SCH_CRED_IGNORE_NO_REVOCATION_CHECK;
-  if (!session->mode && session->manual_verify) config.dwFlags |= SCH_CRED_MANUAL_CRED_VALIDATION;
-  if (cert) { config.cCreds = 1; config.paCred = &cert; }
+  config.dwFlags = SCH_USE_STRONG_CRYPTO;
+  if (cert) {
+    config.cCreds = 1;
+    config.dwCredFormat = SCH_CRED_FORMAT_CERT_HASH_STORE;
+    config.paCred = &cert;
+  } else {
+    config.dwFlags |= SCH_CRED_IGNORE_NO_REVOCATION_CHECK;
+    if (session->manual_verify) config.dwFlags |= SCH_CRED_MANUAL_CRED_VALIDATION;
+  }
   config.cTlsParameters = 1; config.pTlsParameters = &protocols;
   SECURITY_STATUS status = AcquireCredentialsHandleW(NULL, UNISP_NAME_W,
       session->mode ? SECPKG_CRED_INBOUND : SECPKG_CRED_OUTBOUND,
@@ -95,12 +98,16 @@ MOONBIT_FFI_EXPORT int moonrun_tls_server_files(tls_session *session, unsigned c
 MOONBIT_FFI_EXPORT int moonrun_tls_server_pfx(tls_session *session, unsigned char *pfx, int length) {
   session->mode = 1;
   CRYPT_DATA_BLOB blob = {(DWORD)length, pfx};
-  session->server_store = PFXImportCertStore(&blob, NULL, PKCS12_NO_PERSIST_KEY);
-  if (!session->server_store) return failure(session, "failed to load TLS PFX", GetLastError());
-  session->server_cert = CertFindCertificateInStore(session->server_store,
+  /* Match moonrun: Schannel may need the key outside the importing process. */
+  HCERTSTORE store = PFXImportCertStore(&blob, NULL, 0);
+  if (!store) return failure(session, "failed to load TLS PFX", GetLastError());
+  PCCERT_CONTEXT cert = CertFindCertificateInStore(store,
       X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, 0, CERT_FIND_HAS_PRIVATE_KEY, NULL, NULL);
-  if (!session->server_cert) return failure(session, "TLS PFX contains no private key", GetLastError());
-  return credentials(session, session->server_cert);
+  int result = cert ? credentials(session, cert)
+                    : failure(session, "TLS PFX contains no private key", GetLastError());
+  if (cert) CertFreeCertificateContext(cert);
+  CertCloseStore(store, 0);
+  return result;
 }
 static int verify(tls_session *session) {
   if (!session->trust || !session->manual_verify) return 0;
