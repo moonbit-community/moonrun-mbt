@@ -11,6 +11,7 @@ pub fn Context::execute(
   self.execute_module(
     linker,
     code,
+    None,
     Raw(bytes),
     selection,
     stack_size,
@@ -21,21 +22,19 @@ pub fn Context::execute(
 ///|
 /// Run a binary whose decoded instruction positions and validation evidence
 /// were retained together at load time.
-/// Only set `closed_table` if the linker and all host callbacks leave
-/// non-exported guest tables untouched throughout the run.
 pub fn Context::execute_validated(
   self : Context,
   linker : @vm.Linker,
-  input : @compiler.ValidatedJITInput,
+  input : ValidatedProgram,
   selection : Array[(String, Array[(UInt32, UInt32)])]?,
-  closed_table~ : Bool = false,
   stack_size~ : Int64 = 16L * 1024L * 1024L,
   no_stack_trace~ : Bool = false,
 ) -> @termination.RunOutcome raise {
   self.execute_module(
     linker,
-    input.validated_module().snapshot(),
-    Validated(input, closed_table~),
+    input.validated.snapshot(),
+    Some(input.validated),
+    input.jit,
     selection,
     stack_size,
     no_stack_trace,
@@ -46,6 +45,7 @@ pub fn Context::execute_validated(
 priv enum JITInput {
   Raw(Bytes)
   Validated(@compiler.ValidatedJITInput, closed_table~ : Bool)
+  Prepared(@compiler.LoadedArtifact)
 }
 
 ///|
@@ -53,6 +53,7 @@ fn Context::execute_module(
   self : Context,
   linker : @vm.Linker,
   code : @wasm.Module,
+  validated : @validator.ValidatedModule?,
   input : JITInput,
   selection : Array[(String, Array[(UInt32, UInt32)])]?,
   stack_size : Int64,
@@ -60,14 +61,12 @@ fn Context::execute_module(
 ) -> @termination.RunOutcome raise {
   let imports = self.register(linker, code)
   let store = linker.get_store()
-  let instance = match input {
-    Raw(_) =>
+  let instance = match validated {
+    None =>
       @executor.instantiate_module_with_imports_unstarted(store, code, imports)
-    Validated(accepted, ..) =>
+    Some(accepted) =>
       @executor.instantiate_validated_module_with_imports_unstarted(
-        store,
-        accepted.validated_module(),
-        imports,
+        store, accepted, imports,
       )
   }
   let jit = prepare_jit(code, input, store, instance, stack_size)

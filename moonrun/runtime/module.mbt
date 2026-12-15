@@ -1,7 +1,7 @@
 ///|
 /// A validated module. Each run creates fresh guest and host state.
 pub struct Module {
-  priv input : @compiler.ValidatedJITInput
+  priv input : @wasmoon.ValidatedProgram
   priv name : String
   priv executable : String?
   priv source_map : @source_map.SourceMap?
@@ -12,18 +12,45 @@ pub fn Module::from_bytes(
   bytes : Bytes,
   name~ : String = "<module>",
 ) -> Module raise {
-  let input = @compiler.ValidatedJITInput::parse(bytes)
+  // Each run owns the Store. Built-in imports never write guest tables.
+  let input = @wasmoon.ValidatedProgram::parse(bytes, closed_table=true)
   { input, name, executable: None, source_map: None, }
 }
 
 ///|
 pub fn Module::load_file(path : String) -> Module raise {
-  let executable = @path.Path(path).resolve().to_string()
   let bytes = @sys.read_file(path)
-  let module_ = Module::from_bytes(bytes, name=path)
+  let input = @wasmoon.ValidatedProgram::parse(bytes, closed_table=true)
+  Module::from_file(path, bytes, input)
+}
+
+///|
+/// Prepare a file using an existing trusted directory for native code.
+/// Returns the module and whether Wasmoon reused a cached module artifact.
+/// Cache I/O is best effort. Validation and compilation errors still propagate.
+pub async fn Module::load_file_cached(
+  path : String,
+  cache_dir~ : String,
+) -> (Module, Bool) {
+  let bytes = @sys.read_file(path)
+  let (input, hit) = @wasmoon.ValidatedProgram::load_or_compile(
+    bytes,
+    cache_dir~,
+    closed_table=true,
+  )
+  (Module::from_file(path, bytes, input), hit)
+}
+
+///|
+fn Module::from_file(
+  path : String,
+  bytes : Bytes,
+  input : @wasmoon.ValidatedProgram,
+) -> Module raise {
   {
-    ..module_,
-    executable: Some(executable),
+    input,
+    name: path,
+    executable: Some(@path.Path(path).resolve().to_string()),
     source_map: @source_map.SourceMap::load(path, bytes),
   }
 }
@@ -106,8 +133,6 @@ pub fn Module::run(
     linker,
     self.input,
     selection,
-    // This run owns the Store. Built-in imports never write guest tables.
-    closed_table=true,
     stack_size=stack_size * 1024L,
     no_stack_trace~,
   )
