@@ -8,9 +8,9 @@ moon run benchmark/run.mbtx
 ```
 
 The script builds Release runners and prebuilds the SDK's core Wasm tests.
-It rotates five configurations over five rounds at Moon's default concurrency.
-V8 uses its defaults. Wasmoon and Wasmtime each run with the disk cache
-disabled and with a verified warm cache. Warm-up passes are excluded.
+It rotates four configurations over five rounds at Moon's default concurrency.
+V8 and Wasmtime use the official runner's defaults. Wasmoon runs with its
+JIT cache disabled and with a verified warm cache. The warm-up pass is excluded.
 
 To also repeat the comparison with just the zlib framing test skipped, run
 
@@ -24,5 +24,4 @@ beside it if a run fails. A completed benchmark can include failing tests.
 
 Each run checks out `moonbitlang/moon` at `bfc3989d3` in a temporary clone.
 Set `MOON_REPO` to a local clone containing that commit to avoid downloading
-the repository. The [Wasmtime cache patch](wasmtime.patch) applies only to
-the temporary clone. Both Wasmtime modes use the same binary.
+the repository.

@@ -14,7 +14,7 @@ let revision = "bfc3989d3d58c99d5a9c1f5afc0e4b2e720b8f02"
 
 ///|
 let modes : ReadOnlyArray[String] = [
-  "v8", "wasmoon", "wasmoon-warm", "wasmtime", "wasmtime-warm",
+  "v8", "wasmoon", "wasmoon-warm", "wasmtime",
 ]
 
 ///|
@@ -34,8 +34,6 @@ async fn build(dir : String, target : String) -> Unit {
   )
   ignore(output("git", ["clone", "--quiet", "--no-checkout", repo, src]))
   ignore(output("git", ["checkout", "--quiet", "--detach", revision], cwd=src))
-  let patch = @fs.realpath("benchmark/wasmtime.patch")
-  ignore(output("git", ["apply", "--unidiff-zero", patch], cwd=src))
   for engine in ["wasmtime", "v8"] {
     println("Building \{engine} at \{revision}")
     ignore(
@@ -161,24 +159,17 @@ async fn measure(
   round : Int32,
   modules : Int32,
 ) -> Measurement {
-  let engine = mode.strip_suffix("-warm").unwrap_or(mode[:]).to_owned()
-  let cache = dir + "/" + engine + "-cache"
-  let warm = mode.has_suffix("-warm")
+  let warm = mode == "wasmoon-warm"
+  let engine = if warm { "wasmoon" } else { mode }
+  let cache = dir + "/wasmoon-cache"
   let env = {
     "MOON_WORK": "off",
     "MOONRUN_OVERRIDE": dir + "/../bin/" + engine,
-    "MOONRUN_JIT_CACHE_DIR": "",
-    "MOONRUN_JIT_CACHE_TRACE": "1",
-    "BENCH_WASMTIME_CACHE": "",
     "LC_ALL": "C",
   }
-  if warm {
-    let key = if engine == "wasmoon" {
-      "MOONRUN_JIT_CACHE_DIR"
-    } else {
-      "BENCH_WASMTIME_CACHE"
-    }
-    env[key] = cache
+  if engine == "wasmoon" {
+    env["MOONRUN_JIT_CACHE_DIR"] = if warm { cache } else { "" }
+    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
   }
   let prefix = "\{dir}/\{round}-\{mode}"
   let mut status = -1
@@ -209,10 +200,10 @@ async fn measure(
   let counts = []
   let errors = []
   for line in @fs.read_lines(prefix + ".log") {
-    if line == "JIT cache hit" || line == "Wasmtime cache 1 0" {
+    if line == "JIT cache hit" {
       hits += 1
     }
-    if line == "JIT cache miss" || line == "Wasmtime cache 0 1" {
+    if line == "JIT cache miss" {
       misses += 1
     }
     if line.has_prefix("[moonbitlang/core] test ") && line.contains(" failed") {
@@ -294,13 +285,9 @@ async fn suite(
     }
   }
   println("\{modules.length()} modules in \{dir}")
-  for mode in modes {
-    if mode.has_suffix("-warm") {
-      ignore(measure(dir, mode, 0, modules.length()))
-    }
-  }
+  ignore(measure(dir, "wasmoon-warm", 0, modules.length()))
   let rows : Array[Measurement] = []
-  for i in 0..<modes.length() {
+  for i in 0..<5 {
     for j in 0..<modes.length() {
       let mode = modes[(i + j) % modes.length()]
       let row = measure(dir, mode, i + 1, modules.length())
@@ -318,9 +305,7 @@ async fn suite(
   }
   @fs.write_text(dir + "/rows.json", @json.to_json(rows).stringify())
   @fs.remove(core, recursive=true)
-  for name in ["wasmoon-cache", "wasmtime-cache"] {
-    @fs.remove(dir + "/" + name, recursive=true)
-  }
+  @fs.remove(dir + "/wasmoon-cache", recursive=true)
   rows
 }
 
