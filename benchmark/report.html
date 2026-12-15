@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Moonrun · Core benchmarks</title>
+<style>
+:root { color:#152f41; background:#f3f6f7; font:15px/1.55 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+* { box-sizing:border-box }
+body { max-width:1120px; margin:auto; padding:36px 20px }
+h1,h2,p { margin:0 0 10px }
+h1 { font-size:clamp(26px,4vw,38px); letter-spacing:-.04em }
+h2 { font-size:19px; letter-spacing:-.02em }
+small,.muted { color:#546977; font-size:13px }
+header,section { margin-bottom:18px }
+section { background:white; padding:22px; border:1px solid #dae3e7; border-radius:14px }
+.row { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px }
+.tag { color:#007765; text-transform:uppercase; letter-spacing:.11em; font:bold 12px monospace }
+label { display:inline-flex; gap:8px; align-items:center; font-size:13px }
+select,button { border:1px solid #cbd9df; background:white; border-radius:7px; padding:7px 10px; color:inherit; font:inherit; cursor:pointer }
+button { width:100%; min-width:65px; font-size:14px; border-color:transparent; background:#f1f5f7 }
+button:hover,button[aria-pressed=true] { color:white; background:#126960 }
+.scroll { overflow:auto; margin-top:12px }
+table { border-collapse:collapse; width:100%; white-space:nowrap; text-align:right; font-size:14px }
+td,th { padding:9px 8px; border-bottom:1px solid #e8edef }
+th { font-size:12px; font-weight:600; color:#526a7b }
+th:first-child,td:first-child { text-align:left; padding-left:0 }
+td:last-child,th:last-child { padding-right:0 }
+td:first-child { font-weight:600 }
+.dot { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:7px }
+.rail { background:#eff3f5; height:12px; border-radius:3px; min-width:115px }
+.rail div { border-radius:inherit; height:100% }
+.good { color:#007363 }
+.warn { color:#a34413 }
+#insights { margin-top:18px; padding:14px 17px; border-left:3px solid #128478; background:#eff8f5 }
+#insights p:last-child { margin:0 }
+#trace { width:100%; display:block; margin:12px 0 }
+details { padding:10px 0; border-top:1px solid #e4ecee }
+summary { font-weight:600; cursor:pointer }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f3f6f7; padding:12px; border-radius:8px; font-size:12px }
+#detail { overflow-wrap:anywhere; margin:8px 0 }
+[hidden] { display:none }
+@media(max-width:650px) {
+  body { padding:20px 10px }
+  section { padding:14px }
+  td,th { padding:7px 4px; font-size:12px }
+  td:first-child,th:first-child { position:sticky; left:0; z-index:1; background:white; padding-right:8px }
+  #summary tr > :nth-child(3) { display:none }
+  button { min-width:54px; padding:7px 5px; font-size:13px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">Moonrun / Wasm release</div>
+  <div class="row"><h1>Core test performance</h1><label id="choose" hidden>Suite
+    <select id="suite"><option value="full">Full suite</option><option value="skip">Skip zlib framing test</option></select>
+  </label></div>
+  <p class="muted" id="machine"></p>
+</header>
+<section>
+  <div class="row">
+    <h2>Five-round medians</h2>
+    <label>Metric <select id="metric"><option value="wall">Wall time (s)</option><option value="cpu">CPU time (s)</option><option value="rss">Peak RSS (MiB)</option></select></label>
+    <label>Baseline <select id="base"></select></label>
+  </div>
+  <div class="scroll"><table id="summary"></table></div>
+  <div id="insights"></div>
+</section>
+<section id="comparison" hidden>
+  <h2>Effect of skipping one test</h2>
+  <p class="muted">Only the byte-for-byte framing check in <code>compress/zlib/frame_wbtest.mbt</code> was skipped. The two suites ran separately. Parallel work overlaps, so the difference in wall time does not measure this test in isolation.</p>
+  <div class="scroll"><table id="impact"></table></div>
+</section>
+<section>
+  <h2>Individual runs</h2>
+  <p class="muted">Select a value to inspect the run. An asterisk marks failures outside the shared set.</p>
+  <div class="scroll"><table id="rounds"></table></div>
+  <div class="row" style="margin-top:20px">
+    <strong id="selected"></strong>
+    <label>Trace <select id="series"><option value="1">Process-tree RSS (MiB)</option><option value="2">Concurrent test processes</option></select></label>
+  </div>
+  <svg id="trace" role="img" aria-label="Resource use over time"></svg>
+  <p id="detail"></p>
+  <p class="muted" id="tail"></p>
+</section>
+<section>
+  <h2>Checks and reproducibility</h2>
+  <p id="checks"></p>
+  <div id="failures"></div>
+  <details><summary>Run order, exit codes and cache verification</summary><div class="scroll"><table id="audit"></table></div></details>
+  <details><summary>Environment and method</summary>
+    <pre id="environment"></pre>
+    <p>Each suite reuses the same prebuilt Wasm artifacts. The script checks SHA-256 hashes before and after measurement. Warm runners start new processes and reuse a dedicated disk cache after one untimed pass. Off disables disk caching. V8 uses its defaults.</p>
+    <p>Wall time includes the entire test command. CPU time sums user and system time across cores. RSS adds resident memory across the process tree at each sample, approximately every 20 ms. Shared pages may be counted more than once. Concurrency counts direct children of Moon, including processes waiting on I/O.</p>
+  </details>
+</section>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const $ = id => document.getElementById(id);
+const {meta, full, skip} = JSON.parse($("data").textContent);
+const modes = [...new Set(full.map(run => run.mode))];
+const labels = ["V8", "Wasmoon · off", "Wasmoon · warm", "Wasmtime · off", "Wasmtime · warm"];
+const colors = ["#4462bc", "#63a399", "#007966", "#b58bcb", "#7b51a4"];
+const name = mode => labels[modes.indexOf(mode)];
+const color = mode => colors[modes.indexOf(mode)];
+const mark = mode => `<span class="dot" style="background:${color(mode)}"></span>${name(mode)}`;
+const escapeText = s => String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+const pct = (x,y) => (x>y ? "+" : "") + ((x/y-1)*100).toFixed(1) + "%";
+const diff = (x,y) => `<span class="${x<y?"good":x>y?"warn":""}">${pct(x,y)}</span>`;
+const values = (rows,mode,key) => rows.filter(r => r.mode===mode).map(r => r[key]).sort((a,b)=>a-b);
+const median = (rows,mode,key) => values(rows,mode,key)[2];
+function table(id, headings, rows) {
+  $(id).innerHTML = "<thead><tr>" + headings.map(h=>`<th>${h}</th>`).join("") +
+    "</tr></thead><tbody>" + rows.map(row=>"<tr>"+row.map(c=>`<td>${c}</td>`).join("")+"</tr>").join("")+"</tbody>";
+}
+for (const r of [...full, ...skip||[]]) {
+  r.points = r.samples.split("\n").map(line => {
+    const [ms, bytes, jobs] = line.split(",").map(Number);
+    return [ms/1000, bytes/1048576, jobs];
+  });
+  r.rss = Math.max(...r.points.map(p=>p[1]));
+}
+$("choose").hidden = $("comparison").hidden = !skip;
+$("machine").textContent = `${meta.hardware} · ${meta.cores} cores · macOS ${meta.os} · ${meta.date} · Default concurrency`;
+$("base").replaceChildren(...modes.map(mode => new Option(name(mode),mode)));
+$("environment").textContent = `${meta.sdk}
+moonrun-mbt  ${meta.source}
+moon         ${meta.revision}
+SHA-256
+${meta.hashes}
+
+MOON_WORK=off
+moon test --target wasm --release --build-only
+/usr/bin/time -lp moon test --target wasm --release`;
+let current = full[0];
+const dataset = () => $("suite").value==="full" ? full : skip;
+
+function update() {
+  const rows = dataset(), key = $("metric").value, base = $("base").value;
+  const unit = key==="rss" ? "MiB" : "s";
+  const format = x => x.toFixed(key==="rss"?0:2);
+  const mid = (mode,k=key) => median(rows,mode,k);
+  const sorted = modes.slice().sort((a,b)=>mid(a)-mid(b));
+  const max = mid(sorted.at(-1));
+  table("summary",["Runner","Median ("+unit+")","Relative size","Min – max","vs "+name(base)],
+    sorted.map(m=>{
+      const a = values(rows,m,key);
+      return [mark(m),`<b>${format(mid(m))}</b>`,
+        `<div class="rail"><div style="background:${color(m)};width:${100*mid(m)/max}%"></div></div>`,
+        format(a[0])+" – "+format(a.at(-1)),m===base?"—":diff(mid(m),mid(base))];
+    }));
+  $("insights").innerHTML = `<p><b>${name(sorted[0])}</b> has the lowest median for ${$("metric").selectedOptions[0].text.toLowerCase()}.</p>` +
+    ["wasmoon","wasmtime"].map(off=>{
+      const warm = off+"-warm";
+      const wins = rows.filter(r=>r.mode===warm && r.wall<rows.find(o=>o.round===r.round && o.mode===off).wall).length;
+      return `<p><b>${name(warm)}</b> vs off · ${diff(mid(warm,"wall"),mid(off,"wall"))} wall time, ${diff(mid(warm,"cpu"),mid(off,"cpu"))} CPU time, ${diff(mid(warm,"rss"),mid(off,"rss"))} peak RSS. Warm finished sooner in ${wins}/5 rounds.</p>`;
+    }).join("");
+  if (skip) table("impact",["Runner","Full ("+unit+")","Skip ("+unit+")","Change"],
+    modes.map(m=>{
+      const a = median(full,m,key), b = median(skip,m,key);
+      return [mark(m),format(a),format(b),diff(b,a)];
+    }));
+  const common = rows[0].errors.filter(err=>rows.every(r=>r.errors.includes(err)));
+  const extra = r => r.errors.filter(err=>!common.includes(err));
+  table("rounds",["Runner ("+unit+")",1,2,3,4,5],modes.map(m=>[mark(m),
+    ...rows.filter(r=>r.mode===m).map(r=>`<button data-index="${rows.indexOf(r)}" aria-pressed="${current===r}" aria-label="${name(m)} round ${r.round}">${format(r[key])}${extra(r).length?" *":""}</button>`)]));
+  const failed = rows.filter(r=>r.failed || r.status).length;
+  $("checks").className = failed ? "warn" : "good";
+  $("checks").textContent = `${failed} of ${rows.length} runs reported failures or nonzero exits. ${common.length} failures shared by all runs. ${rows[0].skipped} of ${rows[0].total} tests skipped in each run.`;
+  const details = (title,items) => items.length ? `<details><summary>${title}</summary><pre>${escapeText(items.join("\n"))}</pre></details>` : "";
+  $("failures").innerHTML = details("Shared failures",common) +
+    details("Other failures by round",rows.flatMap(r=>extra(r).map(e=>`#${r.round} ${name(r.mode)} · ${e}`)));
+  table("audit",["Runner","Round","Exit","Passed","Failed","Hits / loads","Disk (MiB)"],
+    rows.map(r=>[mark(r.mode),r.round,r.status,r.passed,r.failed,r.hits ? r.hits+" / "+(r.hits+r.misses) : "—", r.kib ? (r.kib/1024).toFixed(1) : "—"]));
+  draw();
+}
+
+function draw() {
+  const r=current, index=+$("series").value, svg=$("trace");
+  const w=svg.clientWidth, h=215, xMax=Math.ceil(r.wall);
+  const yMax=Math.max(1,Math.ceil(Math.max(...r.points.map(p=>p[index]))/4)*4);
+  const x=t=>46+(w-72)*t/xMax, y=v=>h-28-(h-46)*v/yMax;
+  const points=r.points.map(p=>x(p[0]).toFixed(1)+","+y(p[index]).toFixed(1)).join(" ");
+  svg.setAttribute("viewBox","0 0 "+w+" "+h);
+  let axis="";
+  for (let i=0;i<=4;i++) {
+    const v=i*yMax/4, t=i*xMax/4;
+    axis+=`<path d="M46 ${y(v)} H${w-20}" stroke="#dfe8ec"/>
+      <text x="38" y="${y(v)+4}" text-anchor="end">${v}</text>
+      <text x="${x(t)}" y="${h-6}" text-anchor="middle">${+t.toFixed(2)}s</text>`;
+  }
+  svg.innerHTML=`<g fill="#526a7b" font-size="11">${axis}</g>
+    <polyline stroke="${color(r.mode)}" stroke-width="1.8" fill="none" points="${points}"/>`;
+  $("selected").textContent=`${name(r.mode)} · Round ${r.round}`;
+  $("detail").textContent=`${r.wall.toFixed(2)} s elapsed · ${r.cpu.toFixed(2)} CPU seconds · ${(r.cpu/r.wall).toFixed(1)} average cores · ${r.rss.toFixed(1)} MiB peak RSS · ${r.failed} failures`;
+  $("tail").textContent=r.tail ? "Last module observed running alone · "+r.tail : "";
+}
+$("rounds").onclick = event => {
+  if (event.target.dataset.index !== undefined) {
+    current = dataset()[event.target.dataset.index];
+    update();
+  }
+};
+$("suite").onchange = () => {
+  current = dataset().find(r=>r.mode===current.mode && r.round===current.round);
+  update();
+};
+$("base").onchange = $("metric").onchange = update;
+$("series").onchange = draw;
+window.addEventListener("resize",draw);
+update();
+</script>
+</body>
+</html>
