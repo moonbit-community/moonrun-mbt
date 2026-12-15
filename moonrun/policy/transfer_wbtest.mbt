@@ -1,4 +1,17 @@
 ///|
+test "Windows policy roots use Rust canonical paths on the wire" {
+  for
+    (dos, wire) in [
+      ("C:\\dir", "\\\\?\\C:\\dir"),
+      ("\\\\server\\share\\dir", "\\\\?\\UNC\\server\\share\\dir"),
+    ] {
+    assert_eq(windows_transfer_root(dos), wire)
+    assert_eq(windows_local_root(wire), dos)
+    assert_eq(windows_local_root(dos), dos)
+  }
+}
+
+///|
 test "v3 transfer preserves intersected restrictions and group-scoped DNS grants" {
   let snapshot =
     #|{"version":3,"rule_groups":[

@@ -198,6 +198,11 @@ fn Context::tls_import(
         FixedArray::make(plain.1, b'\x00')
       }
       let result = connection.step(kind, input_bytes, output_bytes, plain_bytes)
+      // Schannel decrypts control records in place. Like official moonrun's
+      // mutable guest slice, preserve the token for renegotiation or shutdown.
+      if @sys.platform is Windows && kind == 2 && result is (-4 | -2) {
+        memory.init_data_at(input.0, Bytes::from_array(input_bytes[:]))
+      }
       let written = connection.info(1)
       if written > 0 {
         memory.init_data_at(output.0, Bytes::from_array(output_bytes[:written]))

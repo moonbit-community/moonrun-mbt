@@ -158,6 +158,13 @@ test "fragmented TLS handshake, plaintext, certificates, bindings and close_noti
   }
   let output = FixedArray::make(10, b'\x00')
   assert_eq(server.step(2, FixedArray::from_array(notify), [], output), -2)
+  if @sys.platform is Windows {
+    // Schannel leaves the close token for the reciprocal shutdown step.
+    assert_eq(server.info(0), 0)
+    assert_eq(server.step(2, [], [], output), -2)
+    assert_eq(server.info(4), 0)
+    assert_eq(transfer(server, 1, notify, c, 4096), 0, msg=server.take_error())
+  }
 }
 
 ///|

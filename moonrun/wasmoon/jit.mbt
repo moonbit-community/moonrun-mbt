@@ -32,10 +32,11 @@ fn prepare_jit(
           formbt~,
           nan_canonicalization=store.nan_canonicalization,
         )
-      Validated(accepted) =>
+      Validated(accepted, closed_table~) =>
         accepted.compile(
           opt_level=2,
           formbt~,
+          closed_table~,
           nan_canonicalization=store.nan_canonicalization,
         )
     }

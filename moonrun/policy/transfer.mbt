@@ -46,9 +46,29 @@ fn transfer_tag(kind : String, value? : Json) -> Json {
 }
 
 ///|
+// Rust canonicalize keeps the verbatim prefix that @sys.realpath removes.
+fn windows_transfer_root(path : String) -> String {
+  if path.strip_prefix("\\\\") is Some(share) {
+    "\\\\?\\UNC\\" + share.to_owned()
+  } else {
+    "\\\\?\\" + path
+  }
+}
+
+///|
+fn windows_local_root(path : String) -> String {
+  if path.strip_prefix("\\\\?\\UNC\\") is Some(share) {
+    "\\\\" + share.to_owned()
+  } else {
+    path.strip_prefix("\\\\?\\").unwrap_or(path[:]).to_owned()
+  }
+}
+
+///|
 // Serde represents OsString as platform-specific bytes or UTF-16 code units.
 fn transfer_path(path : String) -> Json {
   if @sys.platform is Windows {
+    let path = windows_transfer_root(path)
     let units = [
       for i in 0..<path.length() => path[:].code_unit_at(i).to_int()
     ]
@@ -99,7 +119,11 @@ fn decode_transfer_path(encoded : Json) -> String raise {
   }
   // The sender has already resolved this root. Preserve its identity even
   // if the filesystem has changed since then.
-  path
+  if windows {
+    windows_local_root(path)
+  } else {
+    path
+  }
 }
 
 ///|

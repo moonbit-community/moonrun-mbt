@@ -251,7 +251,12 @@ static int child_spawn(guest_child *p) {
     if ((error = posix_spawn_file_actions_adddup2(&actions, copies[i], i))) goto done;
   }
   if (p->policy_fd >= 0 && (error = posix_spawn_file_actions_adddup2(&actions, p->policy_fd, p->policy_child_fd))) goto done;
-  if ((error = posix_spawn_file_actions_addchdir_np(&actions, p->cwd))) goto done;
+#if defined(__MAC_OS_X_VERSION_MIN_REQUIRED) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+  error = posix_spawn_file_actions_addchdir(&actions, p->cwd);
+#else
+  error = posix_spawn_file_actions_addchdir_np(&actions, p->cwd);
+#endif
+  if (error) goto done;
   pid_t pid;
   if (strchr(p->command, '/')) error = posix_spawn(&pid, p->command, &actions, &attr, p->argv, p->env);
   else error = posix_spawnp(&pid, p->command, &actions, &attr, p->argv, p->env);

@@ -13,10 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-latest, windows-latest]
+        os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
       - name: Install MoonBit on Unix
         if: runner.os != 'Windows'
         shell: bash
@@ -30,6 +32,8 @@ jobs:
           $env:MOONBIT_INSTALL_VERSION = "latest"
           irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
           "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # Wasmoon's native JIT uses C11 atomics.
+          "MOON_CC=clang-cl.exe" >> $env:GITHUB_ENV
       - name: Validate workspace and package archives
         shell: bash
         run: |
@@ -39,7 +43,7 @@ jobs:
           esac
           moon version --all
           moon update
-          moon check --deny-warn
+          moon check --deny-warn --no-mbti
           moon build
           moon test
           moon fmt

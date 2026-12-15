@@ -9,6 +9,7 @@ fn open_database() -> @ffi.Sqlite3 raise {
   let code = Ref(0)
   let database = @ffi.sqlite3_open_v2(b":memory:", 0x10006, code)
   assert_eq(code.val, 0)
+  assert_false(@ffi.sqlite3_is_null(database))
   database
 }
 

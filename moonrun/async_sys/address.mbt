@@ -150,33 +150,3 @@ pub fn Addr::parse(src : String) -> Addr raise {
     Addr::new(ip, port)
   }
 }
-
-///|
-
-///|
-#deprecated
-pub extend Addr with Eq::{equal, not_equal}
-
-///|
-#deprecated
-pub extend Addr with Compare::{compare, op_lt, op_le, op_gt, op_ge}
-
-///|
-#deprecated
-pub extend Addr with Hash::{hash, hash_combine}
-
-///|
-#deprecated
-pub extend Addr with Show::{output}
-
-///|
-#deprecated
-pub extend Addr with Debug::{to_repr}
-
-///|
-#deprecated
-pub extend InvalidAddr with Debug::{to_repr}
-
-///|
-#deprecated
-pub extend InvalidAddr with ToJson::{to_json}

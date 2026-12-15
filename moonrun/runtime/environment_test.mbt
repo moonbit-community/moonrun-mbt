@@ -68,7 +68,7 @@ test "file-backed executable origin survives removal and a different run cwd" {
   let directory = @sys.tmpdir(prefix="moonrun-origin-")
   defer @sys.rmdir(directory, recursive=true) |> ignore
   @sys.mkdir(directory + "/other")
-  let path = directory + "/café.wasm"
+  let path = directory + @path.sep.to_string() + "café.wasm"
   let source = StringBuilder()
   source.write_string(
     (

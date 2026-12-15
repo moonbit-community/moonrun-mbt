@@ -34,12 +34,17 @@ async fn main {
   }
   if @env.args().get(2) == Some("process-exit") {
     let output : Array[Byte] = []
-    let deadline = @async.now() + 1500L
+    // Start timing guest execution at the first poll, after JIT compilation.
+    let mut deadline : Int64? = None
     let control = @runtime.RunControl(poll=() => {
-      if @async.now() >= deadline {
-        Some(@signal.Signal::SIGINT.to_int())
-      } else {
-        None
+      let now = @async.now()
+      match deadline {
+        None => {
+          deadline = Some(now + 1500L)
+          None
+        }
+        Some(limit) if now >= limit => Some(@signal.Signal::SIGINT.to_int())
+        _ => None
       }
     })
     let result = program.run(
@@ -63,7 +68,7 @@ async fn main {
     let directory = @fs.tmpdir(prefix="moonrun-orphan-")
     defer @fs.remove(directory, recursive=true)
     let path = directory + "/result"
-    assert_eq(program.run(args=[path]), Completed)
+    assert_eq(program.run(args=[directory]), Completed)
     @async.with_timeout(5000, () => {
       while !@fs.exists(path) {
         @async.sleep(10)
