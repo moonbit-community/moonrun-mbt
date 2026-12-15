@@ -4,7 +4,7 @@ On macOS, install the MoonBit SDK, Git, Rust 1.95.0 and Xcode Command Line
 Tools. With `moon`, `cargo` and `rustc` on your PATH, run from the repository root
 
 ```sh
-moon run benchmark/run.mbtx --target native
+moon run benchmark/run.mbtx
 ```
 
 The script builds Release runners and prebuilds the SDK's core Wasm tests.
@@ -15,7 +15,7 @@ disabled and with a verified warm cache. Warm-up passes are excluded.
 To also repeat the comparison with just the zlib framing test skipped, run
 
 ```sh
-moon run benchmark/run.mbtx --target native --compare-zlib
+moon run benchmark/run.mbtx --compare-zlib
 ```
 
 Open the printed `_build/benchmark/run.*/report.html` offline to compare

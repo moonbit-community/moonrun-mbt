@@ -328,7 +328,7 @@ async fn suite(
 async fn main {
   let args = @env.args()
   guard args is [_] || args is [_, "--compare-zlib"] else {
-    fail("Usage: moon run benchmark/run.mbtx --target native [--compare-zlib]")
+    fail("Usage: moon run benchmark/run.mbtx [--compare-zlib]")
   }
   guard output("uname", ["-s"]) == "Darwin" else {
     fail("macOS is required for RSS sampling")
