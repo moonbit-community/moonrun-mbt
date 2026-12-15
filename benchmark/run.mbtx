@@ -1,0 +1,371 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+let revision = "bfc3989d3d58c99d5a9c1f5afc0e4b2e720b8f02"
+
+///|
+let modes : ReadOnlyArray[String] = [
+  "v8", "wasmoon", "wasmoon-warm", "wasmtime",
+]
+
+///|
+async fn output(
+  cmd : String,
+  args : Array[String],
+  cwd~ : String = ".",
+) -> String {
+  @process.run(cmd, args, cwd~, stdout=Collect).stdout_text().trim().to_owned()
+}
+
+///|
+async fn build(dir : String, target : String) -> Unit {
+  let src = dir + "/moon"
+  let repo = @env.get_env_var("MOON_REPO").unwrap_or(
+    "https://github.com/moonbitlang/moon.git",
+  )
+  ignore(output("git", ["clone", "--quiet", "--no-checkout", repo, src]))
+  ignore(output("git", ["checkout", "--quiet", "--detach", revision], cwd=src))
+  for engine in ["wasmtime", "v8"] {
+    println("Building \{engine} at \{revision}")
+    ignore(
+      @process.run(
+        "cargo",
+        [
+          "build", "--locked", "--release", "--target-dir", target, "-p", "moonrun",
+          "--no-default-features", "--features", engine,
+        ],
+        cwd=src,
+      ),
+    )
+    ignore(output("cp", [target + "/release/moonrun", dir + "/" + engine]))
+  }
+  ignore(
+    @process.run("moon", ["build", "moonrun", "--target", "native", "--release"]),
+  )
+  ignore(
+    output("cp", [
+      "_build/native/release/build/moonbit-community/moonrun/moonrun.exe",
+      dir + "/wasmoon",
+    ]),
+  )
+  ignore(output("cc", ["-O2", "benchmark/sample.c", "-o", dir + "/sample"]))
+}
+
+///|
+async fn manifest(core : String) -> String {
+  let cwd = core + "/_build/wasm/release/test"
+  let files = output("find", [".", "-name", "*.wasm"], cwd~)
+    .split("\n")
+    .map(s => s.to_owned())
+    .collect()
+  files.sort()
+  output("shasum", ["-a", "256", ..files], cwd~)
+}
+
+///|
+async fn prepare(core : String, cut : Bool) -> Array[String] {
+  let home = @env.get_env_var("MOON_HOME").unwrap_or(
+    @env.get_env_var("HOME").unwrap() + "/.moon",
+  )
+  let archive = core + ".tar"
+  ignore(
+    output("tar", [
+      "-cf",
+      archive,
+      "--exclude=.git",
+      "--exclude=_build",
+      "--exclude=target",
+      "--exclude=.mooncakes",
+      "--exclude=*.mi",
+      "--exclude=*.core",
+      "--exclude=symbols.jsonl",
+      "-C",
+      home + "/lib/core",
+      ".",
+    ]),
+  )
+  @fs.mkdir(core)
+  ignore(output("tar", ["-xf", archive, "-C", core]))
+  @fs.remove(archive)
+  if cut {
+    let file = core + "/compress/zlib/frame_wbtest.mbt"
+    let source = @fs.read_text(file)
+    let case_name = "test \"compress output matches the original framing byte for byte\""
+    let block = "///|\n" + case_name
+    guard source.split(block).count() == 2 else {
+      fail("Expected one zlib framing test")
+    }
+    @fs.write_text(
+      file,
+      source.replace_all(old=block, new="#skip\n" + case_name),
+    )
+  }
+  let result = @process.run(
+    "moon",
+    ["test", "--target", "wasm", "--release", "--build-only"],
+    cwd=core,
+    extra_env={ "MOON_WORK": "off" },
+    stdout=Collect,
+  )
+  guard @json.parse(result.stdout_text())
+    is { "artifacts_path": Array(paths), .. } &&
+    !paths.is_empty() else {
+    fail("Missing test module list")
+  }
+  let modules = []
+  for p in paths {
+    guard p is String(path) && path.strip_prefix(core) is Some(name) else {
+      fail("Unexpected module path")
+    }
+    modules.push(name.to_owned())
+  }
+  modules.sort()
+  modules
+}
+
+///|
+#derive(@json.ToJson)
+struct Measurement {
+  mode : String
+  round : Int32
+  status : Int32
+  total : Int32
+  passed : Int32
+  failed : Int32
+  skipped : Int32
+  errors : Array[String]
+  wall : Double
+  cpu : Double
+  hits : Int32
+  misses : Int32
+  kib : Int32
+  samples : String
+  tail : String
+}
+
+///|
+async fn measure(
+  dir : String,
+  mode : String,
+  round : Int32,
+  modules : Int32,
+) -> Measurement {
+  let warm = mode == "wasmoon-warm"
+  let engine = if warm { "wasmoon" } else { mode }
+  let cache = dir + "/wasmoon-cache"
+  let env = {
+    "MOON_WORK": "off",
+    "MOONRUN_OVERRIDE": dir + "/../bin/" + engine,
+    "LC_ALL": "C",
+  }
+  if engine == "wasmoon" {
+    env["MOONRUN_JIT_CACHE_DIR"] = if warm { cache } else { "" }
+    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
+  }
+  let prefix = "\{dir}/\{round}-\{mode}"
+  let mut status = -1
+  @async.with_task_group(group => {
+    let command = @process.spawn(
+      group,
+      "/usr/bin/time",
+      ["-lp", "moon", "test", "--target", "wasm", "--release"],
+      cwd=dir + "/core",
+      extra_env=env,
+      stdout=ToFile(prefix + ".log"),
+      stderr=DuplicateStdout,
+    )
+    let sampler = @process.spawn(
+      group,
+      dir + "/../bin/sample",
+      [command.pid.to_string()],
+      stdout=ToFile(prefix + ".csv"),
+      stderr=ToFile(prefix + ".tail"),
+    )
+    status = command.wait()
+    guard sampler.wait() == 0 else { fail("Sampling failed for " + prefix) }
+  })
+  let mut hits = 0
+  let mut misses = 0
+  let mut wall = 0.0
+  let mut cpu = 0.0
+  let counts = []
+  let errors = []
+  for line in @fs.read_lines(prefix + ".log") {
+    if line == "JIT cache hit" {
+      hits += 1
+    }
+    if line == "JIT cache miss" {
+      misses += 1
+    }
+    if line.has_prefix("[moonbitlang/core] test ") && line.contains(" failed") {
+      errors.push(line.before(" failed").unwrap().to_owned())
+    }
+    if line.has_prefix("Total tests:") {
+      for s in line.trim_end(chars=".").split(", ") {
+        counts.push(@string.parse_int(s.after(": ").unwrap()))
+      }
+    }
+    if line.strip_prefix("real ") is Some(s) {
+      wall = @string.parse_double(s.trim())
+    }
+    if line.has_prefix("user ") || line.has_prefix("sys ") {
+      cpu += @string.parse_double(line.after(" ").unwrap().trim())
+    }
+  }
+  let samples = @fs.read_text(prefix + ".csv").trim().to_owned()
+  guard counts is [total, passed, failed, skipped] &&
+    total == passed + failed + skipped &&
+    wall > 0 &&
+    cpu > 0 &&
+    !samples.is_empty() else {
+    fail("Incomplete measurement: " + prefix)
+  }
+  println(
+    "\{mode} #\{round}  \{wall}s  \{failed} failed, \{skipped} skipped  cache \{hits}/\{hits+misses}",
+  )
+  guard (if warm {
+    hits + misses == modules && (round == 0 || misses == 0)
+  } else {
+    hits + misses == 0
+  }) else {
+    fail("Unexpected cache counts: " + prefix)
+  }
+  let kib = if warm {
+    @string.parse_int(output("du", ["-sk", cache]).before("\t").unwrap())
+  } else {
+    0
+  }
+  let tail = @fs.read_text(prefix + ".tail").trim().to_owned()
+  {
+    mode,
+    round,
+    status,
+    total,
+    passed,
+    failed,
+    skipped,
+    errors,
+    wall,
+    cpu,
+    hits,
+    misses,
+    kib,
+    samples,
+    tail,
+  }
+}
+
+///|
+async fn suite(
+  root : String,
+  cut : Bool,
+  baseline? : Measurement,
+) -> Array[Measurement] {
+  let dir = root + (if cut { "/skip" } else { "/full" })
+  @fs.mkdir(dir, permission=0o700)
+  let core = dir + "/core"
+  let modules = prepare(core, cut)
+  let hashes = manifest(core)
+  let paths = modules.join("\n")
+  @fs.write_text(dir + "/modules.txt", paths)
+  @fs.write_text(dir + "/wasm.sha256", hashes)
+  if cut {
+    guard paths == @fs.read_text(root + "/full/modules.txt") &&
+      hashes == @fs.read_text(root + "/full/wasm.sha256") else {
+      fail("Different test artifacts")
+    }
+  }
+  println("\{modules.length()} modules in \{dir}")
+  ignore(measure(dir, "wasmoon-warm", 0, modules.length()))
+  let rows : Array[Measurement] = []
+  for i in 0..<5 {
+    for j in 0..<modes.length() {
+      let mode = modes[(i + j) % modes.length()]
+      let row = measure(dir, mode, i + 1, modules.length())
+      let reference = baseline.unwrap_or(rows.get(0).unwrap_or(row))
+      guard row.total == reference.total &&
+        row.skipped == reference.skipped + (if cut { 1 } else { 0 }) else {
+        fail("Unexpected test selection in " + dir)
+      }
+      rows.push(row)
+      @async.sleep(1200)
+    }
+  }
+  guard hashes == manifest(core) else {
+    fail("Wasm files changed during measurement")
+  }
+  @fs.write_text(dir + "/rows.json", @json.to_json(rows).stringify())
+  @fs.remove(core, recursive=true)
+  @fs.remove(dir + "/wasmoon-cache", recursive=true)
+  rows
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  guard args is [_] || args is [_, "--compare-zlib"] else {
+    fail("Usage: moon run benchmark/run.mbtx [--compare-zlib]")
+  }
+  guard output("uname", ["-s"]) == "Darwin" else {
+    fail("macOS is required for RSS sampling")
+  }
+  let base = @fs.realpath(".") + "/_build/benchmark"
+  @fs.mkdir(base, recursive=true, allow_existing=true)
+  let root = output("mktemp", ["-d", base + "/run.XXXXXX"])
+  println("Benchmark output: " + root)
+  let bin = root + "/bin"
+  @fs.mkdir(bin)
+  build(bin, base + "/target")
+  let meta : Json = {
+    "date": output("date", ["+%Y-%m-%d %H:%M %Z"]),
+    "hardware": output("sysctl", ["-n", "machdep.cpu.brand_string"]),
+    "cores": output("sysctl", ["-n", "hw.logicalcpu"]),
+    "os": output("sw_vers", ["-productVersion"]),
+    "sdk": output("moon", ["version", "--all"]),
+    "revision": revision,
+    "source": output("git", ["rev-parse", "HEAD"]),
+    "hashes": output(
+      "shasum",
+      ["-a", "256", "v8", "wasmoon", "wasmtime"],
+      cwd=bin,
+    ),
+  }
+  @fs.write_text(root + "/meta.json", meta.stringify())
+  let full = suite(root, false)
+  if args.length() > 1 {
+    ignore(suite(root, true, baseline=full[0]))
+  }
+  @fs.remove(bin, recursive=true)
+  render(root)
+}
+
+///|
+async fn render(root : String) -> Unit {
+  let data : Map[String, Json] = Map([])
+  for
+    (key, file) in [
+      ("meta", "meta.json"),
+      ("full", "full/rows.json"),
+      ("skip", "skip/rows.json"),
+    ] {
+    if @fs.exists(root + "/" + file) {
+      data[key] = @json.parse(@fs.read_text(root + "/" + file))
+    }
+  }
+  let template = @fs.read_text("benchmark/report.html")
+  let json = @json.to_json(data).stringify().replace_all(old="<", new="\\u003c")
+  @fs.write_text(
+    root + "/report.html",
+    template.replace_all(old="__DATA__", new=json),
+  )
+  println("Report: " + root + "/report.html")
+}
