@@ -1,4 +1,83 @@
 ///|
+// Keep the validation evidence paired with code for the same binary. Imports,
+// memory, tables and globals are always bound afresh by prepare_jit.
+struct ValidatedProgram {
+  validated : @validator.ValidatedModule
+  jit : JITInput
+}
+
+///|
+/// Only set `closed_table` if host callbacks cannot mutate private guest tables.
+pub fn ValidatedProgram::parse(
+  bytes : Bytes,
+  closed_table~ : Bool = false,
+) -> ValidatedProgram raise {
+  let input = @compiler.ValidatedJITInput::parse(bytes)
+  { validated: input.validated_module(), jit: Validated(input, closed_table~), }
+}
+
+///|
+/// Prepare a binary for a store with native NaNs, using a trusted cache.
+/// Only set `closed_table` if host callbacks cannot mutate private guest tables.
+pub async fn ValidatedProgram::load_or_compile(
+  bytes : Bytes,
+  cache_dir~ : String,
+  closed_table~ : Bool = false,
+) -> (ValidatedProgram, Bool) {
+  // Wasmoon 0.23's ValidatedJITInput::load_or_compile omits closed_table.
+  let (code, instruction_sources) = @parser.parse_module_with_sources(bytes)
+  let validated = @validator.ValidatedModule::new(code)
+  let result = @compiler.load_or_compile_validated_jit(
+    validated,
+    source_module=Some(bytes),
+    instruction_sources~,
+    cache_dir=Some(cache_dir),
+    opt_level=2,
+    formbt=linear_memory_profile(code),
+    closed_table~,
+  )
+  ({ validated, jit: Prepared(result.loaded), }, result.cache_hit)
+}
+
+///|
+// Match the instance's memories before linking, including imported memories.
+fn linear_memory_profile(code : @wasm.Module) -> Bool {
+  (!code.memories.is_empty() || code.imports.any(i => i.desc is Memory(_))) &&
+  code.types.all(type_ => type_.composite is Func(_))
+}
+
+///|
+fn JITInput::load(
+  self : JITInput,
+  code : @wasm.Module,
+  store : @vm.Store,
+) -> @compiler.LoadedArtifact raise {
+  let artifact = match self {
+    Prepared(loaded) => {
+      guard !store.nan_canonicalization else {
+        raise @vm.LinkErrorDetail("prepared JIT code requires native NaNs")
+      }
+      return loaded
+    }
+    Raw(bytes) =>
+      @compiler.compile_module(
+        bytes,
+        opt_level=2,
+        formbt=linear_memory_profile(code),
+        nan_canonicalization=store.nan_canonicalization,
+      )
+    Validated(accepted, closed_table~) =>
+      accepted.compile(
+        opt_level=2,
+        formbt=linear_memory_profile(code),
+        closed_table~,
+        nan_canonicalization=store.nan_canonicalization,
+      )
+  }
+  @compiler.verify_compiled_jit_artifact(artifact)
+}
+
+///|
 fn prepare_jit(
   code : @wasm.Module,
   input : JITInput,
@@ -19,31 +98,9 @@ fn prepare_jit(
       | RefFuncTyped(_)
       | RefNullFuncTyped(_)))
     })
-  // Select the linear-memory profile even when producer and name sections are stripped.
-  let formbt = !instance.mem_addrs.is_empty() &&
-    code.types.all(type_ => type_.composite is Func(_))
-  // Compile the original binary to preserve source-map instruction offsets.
-  let artifact = try {
-    match input {
-      Raw(bytes) =>
-        @compiler.compile_module(
-          bytes,
-          opt_level=2,
-          formbt~,
-          nan_canonicalization=store.nan_canonicalization,
-        )
-      Validated(accepted, closed_table~) =>
-        accepted.compile(
-          opt_level=2,
-          formbt~,
-          closed_table~,
-          nan_canonicalization=store.nan_canonicalization,
-        )
-    }
-  } catch {
+  let loaded = input.load(code, store) catch {
     err => raise @vm.LinkErrorDetail(Show::to_string(err))
   }
-  let loaded = @compiler.verify_compiled_jit_artifact(artifact)
   let module_ = @jit.JITModule::load_artifact_with_imports(
     loaded,
     @jit_context.build_func_signatures(code),

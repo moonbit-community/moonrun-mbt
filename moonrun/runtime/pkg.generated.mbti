@@ -17,6 +17,7 @@ pub struct Module {
 }
 pub fn Module::from_bytes(Bytes, name? : String) -> Self raise
 pub fn Module::load_file(String) -> Self raise
+pub async fn Module::load_file_cached(String, cache_dir~ : String) -> (Self, Bool)
 pub fn Module::run(Self, args? : Array[String], env? : Map[String, String], cwd? : String, stdin? : () -> Bytes, stdout? : (Bytes) -> Unit, stderr? : (Bytes) -> Unit, test_args? : String, control? : RunControl, policy? : @policy.Policy, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
 
 pub struct RunControl {

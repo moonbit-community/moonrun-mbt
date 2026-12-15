@@ -1,5 +1,5 @@
 ///|
-fn main raise {
+async fn main {
   let inherited_policy = if @env.get_env_var("MOONRUN_INHERITED_POLICY")
     is Some(token) {
     @env.unset_env_var("MOONRUN_INHERITED_POLICY")
@@ -131,7 +131,7 @@ fn main raise {
       (Some(policy), None) | (None, Some(policy)) => Some(policy)
       (None, None) => None
     }
-    let program = @runtime.Module::load_file(path)
+    let program = load_cli_program(path, policy)
     match
       run_cli(
         program, guest_args, test_args, policy, stack_size, no_stack_trace,

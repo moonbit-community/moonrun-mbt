@@ -4,7 +4,6 @@ package "moonbit-community/moonrun/wasmoon"
 import {
   "Milky2018/wasm_core/types",
   "Milky2018/wasmoon/runtime",
-  "Milky2018/wasmoon_jit",
   "moonbit-community/moonrun/run_termination",
   "moonbit-community/moonrun/runtime/state",
   "moonbit-community/moonrun/source_map",
@@ -21,7 +20,11 @@ pub struct Context {
 pub fn Context::Context(@state.Runtime, poll? : () -> Unit raise, source_map? : @source_map.SourceMap?) -> Self
 pub fn Context::close(Self) -> Unit
 pub fn Context::execute(Self, @runtime.Linker, @types.Module, Bytes, Array[(String, Array[(UInt32, UInt32)])]?, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
-pub fn Context::execute_validated(Self, @runtime.Linker, @wasmoon_jit.ValidatedJITInput, Array[(String, Array[(UInt32, UInt32)])]?, closed_table? : Bool, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
+pub fn Context::execute_validated(Self, @runtime.Linker, ValidatedProgram, Array[(String, Array[(UInt32, UInt32)])]?, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
+
+type ValidatedProgram
+pub async fn ValidatedProgram::load_or_compile(Bytes, cache_dir~ : String, closed_table? : Bool) -> (Self, Bool)
+pub fn ValidatedProgram::parse(Bytes, closed_table? : Bool) -> Self raise
 
 // Type aliases
 

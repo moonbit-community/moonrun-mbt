@@ -17,6 +17,24 @@ Policies can be supplied through `--policy <PATH>` or `Policy::load_file`. A `.m
 
 Unsupported imports fail explicitly. Use `--stack-size <KiB>` to configure the native guest stack (16 MiB by default), and `--no-stack-trace` to omit guest frames from trap messages.
 
+## Cross-process JIT cache
+
+The CLI caches Wasmoon native code by default. Each process still validates the Wasm binary and creates a fresh instance with its own imports, memory and globals. Wasmoon checks the input digest, target and compiler settings before reuse. A missing or invalid entry triggers compilation. Failed cache writes do not prevent execution. Runs with an explicit or inherited policy skip the cache.
+
+| Platform | Default directory |
+| --- | --- |
+| macOS | `~/Library/Caches/moonrun-jit` |
+| Linux | `$XDG_CACHE_HOME/moonrun-jit` or `~/.cache/moonrun-jit` |
+| Windows | `%LOCALAPPDATA%\moonrun-jit` |
+
+Set `MOONRUN_JIT_CACHE_DIR` to an absolute path to override the directory. An empty value disables caching. Use a dedicated, trusted directory that only your account can modify. The CLI creates it as mode 0700 on Unix and uses inherited permissions on Windows. It skips unsuitable directories. To see hits and misses on stderr for the current runner, set `MOONRUN_JIT_CACHE_TRACE=1`.
+
+The CLI occasionally checks the cache size after a miss and removes the oldest artifacts first above a soft 1 GiB limit. To clear the cache, remove the dedicated directory while runners are idle.
+
+Embedders can call the asynchronous `Module::load_file_cached(path, cache_dir=dir)` with an existing trusted directory. It returns `(module, cache_hit)`. The caller manages the directory and its size. The synchronous `Module::load_file` and `Module::from_bytes` do not use the disk cache.
+
+## Acceptance tests
+
 The acceptance script builds unmodified MoonBit fixtures and compares output and exit status with the installed official runner:
 
 ```sh
