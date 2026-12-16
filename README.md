@@ -30,6 +30,10 @@ Run the [ecosystem tests](tests/README.md#ecosystem-projects) with
 `moon run tests/run.mbtx` and the [upstream compatibility tests](tests/README.md#upstream-moonrun-compatibility)
 with `moon run tests/official.mbtx`.
 
+On macOS, run the [performance benchmarks](benchmark/README.md) with
+`moon run benchmark/run.mbtx` or select workloads with
+`moon run benchmark/run.mbtx -- x typst-render`.
+
 ## License
 
 [Apache-2.0](LICENSE).

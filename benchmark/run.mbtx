@@ -61,18 +61,22 @@ async fn build(dir : String, target : String) -> Unit {
 }
 
 ///|
-async fn manifest(core : String) -> String {
-  let cwd = core + "/_build/wasm/release/test"
-  let files = output("find", [".", "-name", "*.wasm"], cwd~)
-    .split("\n")
-    .map(s => s.to_owned())
-    .collect()
-  files.sort()
-  output("shasum", ["-a", "256", ..files], cwd~)
+#derive(@json.FromJson)
+struct Project {
+  name : String
+  rev : String
+  cwd : String
+  env : Map[String, String]
+  packages : Array[String]
 }
 
 ///|
-async fn prepare(core : String, cut : Bool) -> Array[String] {
+async fn manifest(project : Project, modules : Array[String]) -> String {
+  output("shasum", ["-a", "256", ..modules], cwd=project.cwd)
+}
+
+///|
+async fn prepare_core(core : String, cut : Bool) -> Project {
   let home = @env.get_env_var("MOON_HOME").unwrap_or(
     @env.get_env_var("HOME").unwrap() + "/.moon",
   )
@@ -109,11 +113,60 @@ async fn prepare(core : String, cut : Bool) -> Array[String] {
       source.replace_all(old=block, new="#skip\n" + case_name),
     )
   }
+  {
+    name: if cut {
+      "core-skip-zlib"
+    } else {
+      "core"
+    },
+    rev: "SDK",
+    cwd: core,
+    env: { "MOON_WORK": "off" },
+    packages: [],
+  }
+}
+
+///|
+fn test_args(project : Project) -> Array[String] {
+  ["test", "--target", "wasm", "--release", ..project.packages]
+}
+
+///|
+let typst_wasm = "_build/wasm/release/build/cmd/cmd.wasm"
+
+///|
+fn command(
+  project : Project,
+  runner : String,
+  input : String,
+  svg : String,
+) -> Array[String] {
+  if project.name == "typst-render" {
+    [runner, typst_wasm, "--", "compile", "--ignore-system-fonts", input, svg]
+  } else {
+    ["moon", ..test_args(project)]
+  }
+}
+
+///|
+async fn prebuild(project : Project) -> Array[String] {
+  let { cwd, env, .. } = project
+  if project.name == "typst-render" {
+    ignore(
+      @process.run(
+        "moon",
+        ["build", "cmd", "--target", "wasm", "--release"],
+        cwd~,
+        extra_env=env,
+      ),
+    )
+    return [typst_wasm]
+  }
   let result = @process.run(
     "moon",
-    ["test", "--target", "wasm", "--release", "--build-only"],
-    cwd=core,
-    extra_env={ "MOON_WORK": "off" },
+    [..test_args(project), "--build-only"],
+    cwd~,
+    extra_env=env,
     stdout=Collect,
   )
   guard @json.parse(result.stdout_text())
@@ -123,7 +176,7 @@ async fn prepare(core : String, cut : Bool) -> Array[String] {
   }
   let modules = []
   for p in paths {
-    guard p is String(path) && path.strip_prefix(core) is Some(name) else {
+    guard p is String(path) && path.strip_prefix(cwd + "/") is Some(name) else {
       fail("Unexpected module path")
     }
     modules.push(name.to_owned())
@@ -142,6 +195,7 @@ struct Measurement {
   passed : Int32
   failed : Int32
   skipped : Int32
+  unsupported : Int32
   errors : Array[String]
   wall : Double
   cpu : Double
@@ -154,6 +208,7 @@ struct Measurement {
 
 ///|
 async fn measure(
+  project : Project,
   dir : String,
   mode : String,
   round : Int32,
@@ -162,23 +217,25 @@ async fn measure(
   let warm = mode == "wasmoon-warm"
   let engine = if warm { "wasmoon" } else { mode }
   let cache = dir + "/wasmoon-cache"
-  let env = {
-    "MOON_WORK": "off",
-    "MOONRUN_OVERRIDE": dir + "/../bin/" + engine,
-    "LC_ALL": "C",
-  }
+  let runner = dir + "/../bin/" + engine
+  let env = project.env.copy()
+  env["MOONRUN_OVERRIDE"] = runner
+  env["LC_ALL"] = "C"
   if engine == "wasmoon" {
     env["MOONRUN_JIT_CACHE_DIR"] = if warm { cache } else { "" }
     env["MOONRUN_JIT_CACHE_TRACE"] = "1"
   }
   let prefix = "\{dir}/\{round}-\{mode}"
+  let rendering = project.name == "typst-render"
+  let svg = prefix + ".svg"
+  let args = command(project, runner, dir + "/sample.typ", svg)
   let mut status = -1
   @async.with_task_group(group => {
     let command = @process.spawn(
       group,
       "/usr/bin/time",
-      ["-lp", "moon", "test", "--target", "wasm", "--release"],
-      cwd=dir + "/core",
+      ["-lp", ..args],
+      cwd=project.cwd,
       extra_env=env,
       stdout=ToFile(prefix + ".log"),
       stderr=DuplicateStdout,
@@ -197,7 +254,7 @@ async fn measure(
   let mut misses = 0
   let mut wall = 0.0
   let mut cpu = 0.0
-  let counts = []
+  let counts : Map[String, Int32] = Map([])
   let errors = []
   for line in @fs.read_lines(prefix + ".log") {
     if line == "JIT cache hit" {
@@ -206,12 +263,16 @@ async fn measure(
     if line == "JIT cache miss" {
       misses += 1
     }
-    if line.has_prefix("[moonbitlang/core] test ") && line.contains(" failed") {
+    if line.has_prefix("[") &&
+      line.contains("] test ") &&
+      line.contains(" failed") {
       errors.push(line.before(" failed").unwrap().to_owned())
     }
     if line.has_prefix("Total tests:") {
       for s in line.trim_end(chars=".").split(", ") {
-        counts.push(@string.parse_int(s.after(": ").unwrap()))
+        counts[s.before(": ").unwrap().to_owned()] = @string.parse_int(
+          s.after(": ").unwrap(),
+        )
       }
     }
     if line.strip_prefix("real ") is Some(s) {
@@ -222,8 +283,26 @@ async fn measure(
     }
   }
   let samples = @fs.read_text(prefix + ".csv").trim().to_owned()
-  guard counts is [total, passed, failed, skipped] &&
-    total == passed + failed + skipped &&
+  if rendering {
+    guard status == 0 && @fs.exists(svg) else {
+      fail("Typst render failed: " + prefix)
+    }
+    let bytes = @fs.read_binary(svg)
+    guard !bytes.is_empty() &&
+      (round == 0 || bytes == @fs.read_binary(dir + "/0-wasmoon-warm.svg")) else {
+      fail("Empty or mismatched Typst SVG: " + prefix)
+    }
+  }
+  let total = counts.get("Total tests").unwrap_or(0)
+  let passed = counts.get("passed").unwrap_or(0)
+  let failed = counts.get("failed").unwrap_or(0)
+  let skipped = counts.get("skipped").unwrap_or(0)
+  let unsupported = counts.get("unsupported").unwrap_or(0)
+  guard (
+      rendering ||
+      (total > 0 && counts.contains("passed") && counts.contains("failed"))
+    ) &&
+    total == passed + failed + skipped + unsupported &&
     wall > 0 &&
     cpu > 0 &&
     !samples.is_empty() else {
@@ -253,6 +332,7 @@ async fn measure(
     passed,
     failed,
     skipped,
+    unsupported,
     errors,
     wall,
     cpu,
@@ -267,32 +347,38 @@ async fn measure(
 ///|
 async fn suite(
   root : String,
-  cut : Bool,
+  project : Project,
+  results : Array[Json],
   baseline? : Measurement,
-) -> Array[Measurement] {
-  let dir = root + (if cut { "/skip" } else { "/full" })
+) -> Measurement {
+  let { name, rev, env, .. } = project
+  let dir = root + "/" + name
+  let cut = baseline is Some(_)
   @fs.mkdir(dir, permission=0o700)
-  let core = dir + "/core"
-  let modules = prepare(core, cut)
-  let hashes = manifest(core)
+  if name == "typst-render" {
+    @fs.write_text(dir + "/sample.typ", @fs.read_text("tests/sample.typ"))
+  }
+  let modules = prebuild(project)
+  let hashes = manifest(project, modules)
   let paths = modules.join("\n")
   @fs.write_text(dir + "/modules.txt", paths)
   @fs.write_text(dir + "/wasm.sha256", hashes)
   if cut {
-    guard paths == @fs.read_text(root + "/full/modules.txt") &&
-      hashes == @fs.read_text(root + "/full/wasm.sha256") else {
+    guard paths == @fs.read_text(root + "/core/modules.txt") &&
+      hashes == @fs.read_text(root + "/core/wasm.sha256") else {
       fail("Different test artifacts")
     }
   }
   println("\{modules.length()} modules in \{dir}")
-  ignore(measure(dir, "wasmoon-warm", 0, modules.length()))
+  ignore(measure(project, dir, "wasmoon-warm", 0, modules.length()))
   let rows : Array[Measurement] = []
   for i in 0..<5 {
     for j in 0..<modes.length() {
       let mode = modes[(i + j) % modes.length()]
-      let row = measure(dir, mode, i + 1, modules.length())
+      let row = measure(project, dir, mode, i + 1, modules.length())
       let reference = baseline.unwrap_or(rows.get(0).unwrap_or(row))
       guard row.total == reference.total &&
+        row.unsupported == reference.unsupported &&
         row.skipped == reference.skipped + (if cut { 1 } else { 0 }) else {
         fail("Unexpected test selection in " + dir)
       }
@@ -300,21 +386,48 @@ async fn suite(
       @async.sleep(1200)
     }
   }
-  guard hashes == manifest(core) else {
+  guard hashes == manifest(project, modules) else {
     fail("Wasm files changed during measurement")
   }
-  @fs.write_text(dir + "/rows.json", @json.to_json(rows).stringify())
-  @fs.remove(core, recursive=true)
+  let measurements = @json.to_json(rows)
+  @fs.write_text(dir + "/rows.json", measurements.stringify())
   @fs.remove(dir + "/wasmoon-cache", recursive=true)
-  rows
+  results.push({
+    "name": name,
+    "rev": rev,
+    "env": @json.to_json(env),
+    "command": command(project, "<runner>", "sample.typ", "output.svg").join(
+      " ",
+    ),
+    "modules": modules.length(),
+    "rows": measurements,
+  })
+  rows[0]
 }
 
 ///|
 async fn main {
-  let args = @env.args()
-  guard args is [_] || args is [_, "--compare-zlib"] else {
-    fail("Usage: moon run benchmark/run.mbtx [--compare-zlib]")
+  let args = @env.args()[1:]
+  let compare = args.contains("--compare-zlib")
+  let names = [
+    "core", "sqlite3.mbt", "openseek", "x", "cmark.mbt", "typst", "typst-render",
+    "toml",
+  ]
+  let usage = "Usage: moon run benchmark/run.mbtx -- [--compare-zlib] [PROJECT ...]\nProjects: " +
+    names.join(" ") +
+    "\nWith no arguments, the script runs all workloads. --compare-zlib adds both core variants."
+  if args.contains("--help") {
+    println(usage)
+    return
   }
+  for arg in args {
+    guard arg == "--compare-zlib" || names.contains(arg) else {
+      fail("Unknown project: " + arg + "\n" + usage)
+    }
+  }
+  let selected = names.filter(name => {
+    args.is_empty() || args.contains(name) || (compare && name == "core")
+  })
   guard output("uname", ["-s"]) == "Darwin" else {
     fail("macOS is required for RSS sampling")
   }
@@ -322,6 +435,34 @@ async fn main {
   @fs.mkdir(base, recursive=true, allow_existing=true)
   let root = output("mktemp", ["-d", base + "/run.XXXXXX"])
   println("Benchmark output: " + root)
+  @env.unset_env_var("MOON_WORK")
+  let sources = root + "/sources"
+  let projects : Array[Project] = []
+  let external = selected.filter(name => {
+    name != "core" && name != "typst-render"
+  })
+  if selected.contains("typst-render") && !selected.contains("typst") {
+    external.push("typst")
+  }
+  if !external.is_empty() {
+    ignore(
+      @process.run(
+        "moon",
+        ["run", "tests/run.mbtx", "--", "--prepare", sources, ..external],
+      ),
+    )
+    let prepared : Array[Project] = @json.from_json(
+      @json.parse(@fs.read_text(sources + "/projects.json")),
+    )
+    for project in prepared {
+      if selected.contains(project.name) {
+        projects.push(project)
+      }
+      if project.name == "typst" && selected.contains("typst-render") {
+        projects.push({ ..project, name: "typst-render", })
+      }
+    }
+  }
   let bin = root + "/bin"
   @fs.mkdir(bin)
   build(bin, base + "/target")
@@ -340,29 +481,26 @@ async fn main {
     ),
   }
   @fs.write_text(root + "/meta.json", meta.stringify())
-  let full = suite(root, false)
-  if args.length() > 1 {
-    ignore(suite(root, true, baseline=full[0]))
-  }
-  @fs.remove(bin, recursive=true)
-  render(root)
-}
-
-///|
-async fn render(root : String) -> Unit {
-  let data : Map[String, Json] = Map([])
-  for
-    (key, file) in [
-      ("meta", "meta.json"),
-      ("full", "full/rows.json"),
-      ("skip", "skip/rows.json"),
-    ] {
-    if @fs.exists(root + "/" + file) {
-      data[key] = @json.parse(@fs.read_text(root + "/" + file))
+  let results : Array[Json] = []
+  if selected.contains("core") {
+    let core = root + "/core-src"
+    let full = suite(root, prepare_core(core, false), results)
+    @fs.remove(core, recursive=true)
+    if compare {
+      ignore(suite(root, prepare_core(core, true), results, baseline=full))
+      @fs.remove(core, recursive=true)
     }
   }
+  for project in projects {
+    ignore(suite(root, project, results))
+  }
+  if !external.is_empty() {
+    @fs.remove(sources, recursive=true)
+  }
+  @fs.remove(bin, recursive=true)
+  let data : Json = { "meta": meta, "suites": @json.to_json(results) }
   let template = @fs.read_text("benchmark/report.html")
-  let json = @json.to_json(data).stringify().replace_all(old="<", new="\\u003c")
+  let json = data.stringify().replace_all(old="<", new="\\u003c")
   @fs.write_text(
     root + "/report.html",
     template.replace_all(old="__DATA__", new=json),
