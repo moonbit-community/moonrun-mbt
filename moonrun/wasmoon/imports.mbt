@@ -8,8 +8,8 @@ fn Context::register(
   let host_exception_tag = store.alloc_tag({ params: [ExternRef], results: [], })
   self.host_exception_tag = Some(host_exception_tag)
   let imports = @vm.Imports(store)
-  // Capture the call site before unwinding. Throw the imported tag so
-  // try_table in the guest can still handle the exception.
+  // A catch_ref can keep an earlier exception alive across other throws.
+  // Record its native identity before the pending throw enters guest code.
   let guest_tag = store.alloc_tag({ params: [], results: [], })
   self.guest_tag = Some(guest_tag)
   imports.add_tag("exception", "tag", guest_tag)
@@ -18,10 +18,15 @@ fn Context::register(
     "throw",
     store.alloc_throwing_host_func_with_caller(
       (_, _) => {
-        self.throw_stack = self.guest_stack()
-        let exception = store.guest_exception(guest_tag, [])
-        defer exception.close()
-        exception.throw_into_guest()
+        guard self.trace_module is Some((jit, _)) else {
+          raise @vm.TypeMismatch
+        }
+        let stack = self.guest_stack()
+        jit.throw_store_exception_values(guest_tag, [])
+        if !stack.is_empty() {
+          self.throw_stacks[capture_pending_exception()] = stack
+        }
+        []
       },
       func_type={ params: [], results: [], },
     ),

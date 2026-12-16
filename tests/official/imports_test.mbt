@@ -1,84 +1,44 @@
 ///|
+async fn check_v8_import(name : String) -> Unit {
+  assert_eq(compile(source("v8_native_imports", name)).run(), Completed)
+}
+
+///|
 async test "UTF-16 string builders" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "strings_preserve_utf16_units_and_builder_snapshots",
-      ),
-    ).run(),
-    Completed,
-  )
+  check_v8_import("strings_preserve_utf16_units_and_builder_snapshots")
 }
 
 ///|
 async test "byte builder mutation" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "byte_builders_copy_on_finish_and_readers_observe_mutation",
-      ),
-    ).run(),
-    Completed,
-  )
+  check_v8_import("byte_builders_copy_on_finish_and_readers_observe_mutation")
 }
 
 ///|
 async test "byte operations preserve overlap, clamping and UTF-16" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "byte_operations_preserve_overlap_clamping_and_utf16",
-      ),
-    ).run(),
-    Completed,
-  )
+  check_v8_import("byte_operations_preserve_overlap_clamping_and_utf16")
 }
 
 ///|
 async test "byte memory growth and independent copies" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "byte_memory_is_reacquired_after_growth_and_copies_are_independent",
-      ),
-    ).run(),
-    Completed,
+  check_v8_import(
+    "byte_memory_is_reacquired_after_growth_and_copies_are_independent",
   )
 }
 
 ///|
 async test "string array end sentinel" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "array_helpers_and_string_array_end_sentinel_are_preserved",
-      ),
-    ).run(),
-    Completed,
-  )
+  check_v8_import("array_helpers_and_string_array_end_sentinel_are_preserved")
 }
 
 ///|
 async test "fractional slice indices" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "fractional_slice_indices_truncate_before_relative_clamping",
-      ),
-    ).run(),
-    Completed,
-  )
+  check_v8_import("fractional_slice_indices_truncate_before_relative_clamping")
 }
 
 ///|
 async test "large byte to string conversion" {
-  assert_eq(
-    compile(
-      source(
-        "v8_native_imports", "byte_to_string_conversion_does_not_depend_on_js_argument_stack_limits",
-      ),
-    ).run(),
-    Completed,
+  check_v8_import(
+    "byte_to_string_conversion_does_not_depend_on_js_argument_stack_limits",
   )
 }
 

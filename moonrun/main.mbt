@@ -176,7 +176,12 @@ async fn main {
         128 + signal
       }
       Trapped(message) => {
-        @sys.stderr.write("Error: \{message}\n")
+        let prefix = if message == "Error" || message.has_prefix("Error\n") {
+          ""
+        } else {
+          "Error: "
+        }
+        @sys.stderr.write("\{prefix}\{message}\n")
         1
       }
     }

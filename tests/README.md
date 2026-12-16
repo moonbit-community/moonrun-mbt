@@ -1,6 +1,9 @@
 # Moonrun integration tests
 
 Run from the repository root with Git and the MoonBit SDK on your PATH.
+Pull requests and manual CI runs execute the upstream suite on macOS and
+the ecosystem comparisons on Linux. The root `moon test` also checks
+guest stack unwinding on all three CI platforms.
 
 ## Ecosystem projects
 

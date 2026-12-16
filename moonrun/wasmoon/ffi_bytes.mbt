@@ -44,7 +44,7 @@ fn ffi_bytes_signature(name : String, actual : @wasm.FuncType) -> Bool {
     actual.results == expected.results ||
     (actual.results is [RefExtern] && expected.results is [ExternRef]) ||
     (name == "set" && actual.results is [I32]) ||
-    (name == "fill" && actual.results is [ExternRef])
+    (name == "fill" && actual.results is [ExternRef | RefExtern])
   )
 }
 

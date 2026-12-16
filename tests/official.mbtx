@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/path",
 }
 ----
 
@@ -56,14 +57,7 @@ async fn main {
   )
   let args = @env.args()[1:]
   let (runner, flags) = match args {
-    ["--reference", .. rest] =>
-      (
-        @process.run("which", ["moonrun"], stdout=Collect)
-        .stdout_text()
-        .trim()
-        .to_owned(),
-        rest,
-      )
+    ["--reference", .. rest] => (installed_runner(), rest)
     _ => {
       ignore(
         @process.run("moon", [
@@ -92,4 +86,17 @@ async fn main {
   if result.exit_code != 0 {
     fail("Official compatibility suite failed")
   }
+}
+
+///|
+async fn installed_runner() -> String {
+  let name = if @path.delimiter == ';' { "moonrun.exe" } else { "moonrun" }
+  let path = @env.get_env_var("PATH").unwrap_or("")
+  for dir in path.split(@path.delimiter.to_string()) {
+    let candidate = @path.Path(dir.to_owned()).join(@path.Path(name)).to_string()
+    if @fs.can_execute(candidate) {
+      return @fs.realpath(candidate)
+    }
+  }
+  fail("Could not find " + name + " on PATH")
 }

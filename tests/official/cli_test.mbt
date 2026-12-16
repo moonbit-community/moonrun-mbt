@@ -164,3 +164,43 @@ async test "moon fmt preserves generated prebuild output" {
   ignore(moon(cwd, ["fmt"]))
   assert_eq(@fs.read_text(path), before)
 }
+
+///|
+async test "macOS PATH search runs executable text and skips long candidates" {
+  if !(@sys.platform is MacOS) {
+    return
+  }
+  let cwd = fixture("ambient_process_path.in")
+  let bin = cwd + "/scripts"
+  @fs.mkdir(bin, allow_existing=true)
+  let script = bin + "/moonrun-path-command"
+  @fs.write_text(script, "[ \"$1\" = --version ]\n")
+  @fs.chmod(script, 0o755)
+  for path in [bin, bin + "/" + "a".repeat(350) + ":" + bin] {
+    assert_eq(
+      moon(cwd, ["test", "main", "--target", "wasm"], env={
+        "MOONRUN_TEST_PATH": path,
+      }),
+      "Total tests: 1, passed: 1, failed: 0.\n",
+    )
+  }
+}
+
+///|
+async test "uncaught guest exception has one error heading" {
+  let dir = @fs.tmpdir(prefix="moonrun-throw")
+  defer @fs.remove(dir, recursive=true)
+  @fs.write_binary(
+    dir + "/throw.wasm",
+    wasm(
+      (
+        #|(module
+        #| (import "exception" "tag" (tag $error))
+        #| (import "exception" "throw" (func $throw))
+        #| (func (export "_start") call $throw))
+      ),
+    ),
+  )
+  let (_, err) = run(dir, ["throw.wasm", "--no-stack-trace"], code=None)
+  assert_eq(err.trim(), "Error")
+}

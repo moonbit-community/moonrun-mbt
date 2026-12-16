@@ -317,15 +317,20 @@ fn Context::process_import(
         command,
         // Executable lookup belongs to the calling guest, even when the child
         // is given an empty or overridden environment.
-        search_path: if windows &&
+        search_path: if windows {
+          search_path.map(path => windows_search_path(self.runtime.cwd, path))
+        } else {
+          search_path
+        },
+        windows_search_cwd: if windows &&
           @environment.environment_entry(
             self.runtime.env,
             "NoDefaultCurrentDirectoryInExePath",
           )
           is None {
-          Some(self.runtime.cwd + ";" + search_path.unwrap_or(""))
+          Some(self.runtime.cwd)
         } else {
-          search_path
+          None
         },
         args: argv,
         env,
@@ -474,4 +479,21 @@ fn Context::process_import(
     }
     _ => raise @vm.UnknownImport("moonbitlang/async", name)
   }
+}
+
+///|
+// Windows looks up programs relative to the caller, even for a child with its own cwd.
+fn windows_search_path(cwd : String, path : String) -> String {
+  path
+  .split(";")
+  .map(entry => {
+    let directory = entry.trim(chars="\"").to_owned()
+    if directory.is_empty() {
+      cwd
+    } else {
+      @working_directory.resolve_from(cwd, directory)
+    }
+  })
+  .collect()
+  .join(";")
 }

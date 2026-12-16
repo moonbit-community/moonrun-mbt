@@ -31,13 +31,12 @@ fn Context::socket_option_import(
   }
   if name == "socket/if_nametoindex" || name == "socket/if_indextoname" {
     let text = if name == "socket/if_nametoindex" {
-      guest_string(caller, i32(args[0]), i32(args[1])) catch {
-        @vm.LinkErrorDetail("invalid UTF-16 path") => {
-          host.async_errno = 22 // EINVAL for invalid UTF-16 on Unix
-          return [I32(0)]
-        }
-        error => raise error
+      guard decode_guest_string(caller, i32(args[0]), i32(args[1]))
+        is Some(text) else {
+        host.async_errno = 22 // EINVAL for invalid UTF-16 on Unix
+        return [I32(0)]
       }
+      text
     } else {
       ""
     }

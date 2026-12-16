@@ -9,6 +9,16 @@ extern int64_t wasmoon_jit_get_hostcall_values_ptr(void);
 extern int32_t wasmoon_jit_get_hostcall_num_args(void);
 extern int32_t wasmoon_jit_get_hostcall_num_results(void);
 
+// Use the same immutable exception reference as catch_ref and throw_ref.
+// Only called inside a hostcall after the JIT has staged the exception.
+typedef struct jit_context jit_context_t;
+extern jit_context_t *get_current_jit_context(void);
+extern int64_t exception_capture_current(jit_context_t *);
+
+MOONBIT_FFI_EXPORT int64_t moonrun_capture_pending_exception(void) {
+  return exception_capture_current(get_current_jit_context());
+}
+
 static uintptr_t guest_sp(uintptr_t *top) {
   uintptr_t low;
   if (!wasmoon_native_fiber_stack_bounds(&low, top, NULL, NULL)) return 0;

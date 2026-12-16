@@ -179,6 +179,9 @@ priv suberror MoonBitPanic {
 }
 
 ///|
+extern "C" fn capture_pending_exception() -> Int64 = "moonrun_capture_pending_exception"
+
+///|
 extern "C" fn guest_call_pc() -> Int64 = "moonrun_guest_call_pc"
 
 ///|
@@ -194,6 +197,9 @@ fn Context::guest_stack(
   self : Context,
   allocation~ : Bool = false,
 ) -> String raise {
+  if self.no_stack_trace && !allocation {
+    return ""
+  }
   guard self.trace_module is Some((jit, loaded)) else { return "" }
   let pc = guest_call_pc()
   guard jit.find_func_by_pc(pc - 1L) is Some((first, _, _)) else { return "" }

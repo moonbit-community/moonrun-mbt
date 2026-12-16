@@ -20,11 +20,6 @@ fn Context::file_job_import(
         }
         Some(parent)
       }
-      let path = if parent is Some(_) {
-        path
-      } else {
-        self.runtime.filesystem.resolve(path)
-      }
       let follow = i32(args[5]) != 0
       if parent is Some(fd) {
         fd.retain()

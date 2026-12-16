@@ -15,8 +15,11 @@ fn Context::memory_sanitizer(
           } else {
             "\nprevious allocation stack:" +
             stack +
-            "\ncurrent allocation stack:" +
-            self.guest_stack()
+            (if self.no_stack_trace {
+              ""
+            } else {
+              "\ncurrent allocation stack:" + self.guest_stack()
+            })
           }),
         )
       }

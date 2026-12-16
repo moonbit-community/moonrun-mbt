@@ -78,6 +78,7 @@ pub(all) enum ProcessHandle {
 pub(all) struct SpawnOptions {
   command : String
   search_path : String?
+  windows_search_cwd : String?
   args : Array[String]
   env : Array[String]
   stdio : Array[@resource.Resource?]

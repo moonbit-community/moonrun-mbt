@@ -12,6 +12,7 @@
 #include <errno.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <wchar.h>
 typedef HANDLE child_fd;
 typedef WCHAR child_char;
 #else
@@ -46,6 +47,7 @@ typedef struct {
   child_char *policy_entry;
   int argc, envc, pid, error, status, no_console, orphan, joined, exited;
 #ifdef _WIN32
+  WCHAR *search_cwd;
   HANDLE thread, event, job;
   CRITICAL_SECTION mutex;
   volatile LONG references;
@@ -179,7 +181,8 @@ static int windows_program(guest_child *p, WCHAR **application) {
   if (wcscspn(name, L"\\/:") < length) return 0;
   const WCHAR *path = p->search_path ? p->search_path : L"";
   size_t capacity = 32768;
-  WCHAR *directories = calloc(capacity * 3 + wcslen(path) + 4, sizeof(WCHAR));
+  // Application, optional guest cwd, System32, System, Windows, then guest PATH.
+  WCHAR *directories = calloc(capacity * 4 + wcslen(p->search_cwd) + wcslen(path) + 12, sizeof(WCHAR));
   *application = calloc(capacity, sizeof(WCHAR));
   if (!directories || !*application) { free(directories); return ERROR_NOT_ENOUGH_MEMORY; }
   int error = ERROR_FILENAME_EXCED_RANGE;
@@ -188,15 +191,27 @@ static int windows_program(guest_child *p, WCHAR **application) {
   WCHAR *cursor = wcsrchr(directories, L'\\');
   if (!cursor) goto done;
   *cursor++ = L';';
+  if (*p->search_cwd) {
+    wcscpy(cursor, p->search_cwd);
+    cursor += wcslen(cursor);
+    *cursor++ = L';';
+  }
   size = GetSystemDirectoryW(cursor, 32768);
   if (!size || size >= capacity) goto done;
   cursor += size;
   *cursor++ = L';';
+  WCHAR *windows = cursor;
   size = GetWindowsDirectoryW(cursor, 32768);
   if (!size || size >= capacity) goto done;
   cursor += size;
-  *cursor++ = L';';
-  wcscpy(cursor, path);
+  wcscpy(cursor, L"\\System;");
+  cursor += 8;
+  wmemcpy(cursor, windows, size);
+  cursor += size;
+  if (*path) {
+    *cursor++ = L';';
+    wcscpy(cursor, path);
+  }
   WCHAR saved = name[length];
   name[length] = 0;
   size = SearchPathW(directories, name, L".exe", 32768, *application, NULL);
@@ -300,8 +315,30 @@ static int spawn_program(guest_child *p, pid_t *pid,
     if (n && candidate[n - 1] != '/') candidate[n++] = '/';
     memcpy(candidate + n, p->command, length + 1);
     int error = posix_spawn(pid, candidate, actions, attr, p->argv, p->env);
+    if (!error) { result = 0; break; }
+#ifdef __APPLE__
+    // Darwin's posix_spawnp passes executable text to sh only during PATH lookup.
+    if (error == ENOEXEC) {
+      char **argv = calloc((size_t)p->argc + 3, sizeof(char *));
+      if (!argv) { result = ENOMEM; break; }
+      argv[0] = p->argc ? p->argv[0] : "sh";
+      argv[1] = candidate;
+      for (int i = 1; i < p->argc; ++i) argv[i + 1] = p->argv[i];
+      result = posix_spawn(pid, "/bin/sh", actions, attr, argv, p->env);
+      free(argv);
+      break;
+    }
     if (error == EACCES) result = EACCES;
-    else if (error != ENOENT && error != ENOTDIR) { result = error; break; }
+    else if (error != ENOENT && error != ENOTDIR && error != ELOOP &&
+             error != ENAMETOOLONG) { result = error; break; }
+#else
+    if (error != EACCES && error != ENOENT && error != ENOTDIR &&
+        error != ESTALE && error != ENODEV && error != ETIMEDOUT) {
+      result = error;
+      break;
+    }
+    if (result != EACCES) result = error;
+#endif
     if (!end) break;
     path = end + 1;
   }
@@ -448,6 +485,7 @@ MOONBIT_FFI_EXPORT void *moonrun_child_start(unsigned char *input, int length, i
   for (int i = 0; i < envc; ++i) { p->env[i] = cursor; while (*cursor) ++cursor; ++cursor; }
   p->search_path = *cursor ? cursor + 5 : NULL; /* skip PATH= */
 #ifdef _WIN32
+  p->search_cwd = cursor + wcslen(cursor) + 1;
   InitializeCriticalSection(&p->mutex);
   if (!DuplicateHandle(GetCurrentProcess(), notify, GetCurrentProcess(), &p->notify, 0, FALSE, DUPLICATE_SAME_ACCESS)) goto fail;
   p->event = CreateEventW(NULL, TRUE, FALSE, NULL);
