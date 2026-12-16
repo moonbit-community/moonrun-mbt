@@ -21,11 +21,12 @@ moon run benchmark/run.mbtx -- --help
 ```
 
 `core` uses the installed SDK. The six [ecosystem projects](../tests/README.md#ecosystem-projects)
-use the same pinned versions, packages and environment as the correctness
-tests. The benchmark runs each project's tests on the linear-memory Wasm
-target. `typst-render` separately times the prebuilt Typst CLI compiling
-[sample.typ](../tests/sample.typ) to SVG with system fonts disabled. Every
-output must match the warm-up SVG byte for byte.
+use the same pinned versions and environment as the correctness tests.
+`openseek` runs the published `moonbitlang/openseek` main module, including
+tests that wait for background tasks and timeouts. Each project runs on
+the linear-memory Wasm target. `typst-render` separately times the prebuilt
+Typst CLI compiling [sample.typ](../tests/sample.typ) to SVG with system
+fonts disabled. Every output must match the warm-up SVG byte for byte.
 
 Selectors can be combined and duplicates run once. `--compare-zlib` adds
 both core runs to the selection. On its own it runs only that pair.

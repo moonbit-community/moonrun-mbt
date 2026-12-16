@@ -67,7 +67,6 @@ struct Project {
   rev : String
   cwd : String
   env : Map[String, String]
-  packages : Array[String]
 }
 
 ///|
@@ -122,14 +121,13 @@ async fn prepare_core(core : String, cut : Bool) -> Project {
     rev: "SDK",
     cwd: core,
     env: { "MOON_WORK": "off" },
-    packages: [],
   }
 }
 
 ///|
-fn test_args(project : Project) -> Array[String] {
-  ["test", "--target", "wasm", "--release", ..project.packages]
-}
+let test_args : ReadOnlyArray[String] = [
+  "test", "--target", "wasm", "--release",
+]
 
 ///|
 let typst_wasm = "_build/wasm/release/build/cmd/cmd.wasm"
@@ -144,7 +142,7 @@ fn command(
   if project.name == "typst-render" {
     [runner, typst_wasm, "--", "compile", "--ignore-system-fonts", input, svg]
   } else {
-    ["moon", ..test_args(project)]
+    ["moon", ..test_args]
   }
 }
 
@@ -164,7 +162,7 @@ async fn prebuild(project : Project) -> Array[String] {
   }
   let result = @process.run(
     "moon",
-    [..test_args(project), "--build-only"],
+    [..test_args, "--build-only"],
     cwd~,
     extra_env=env,
     stdout=Collect,
