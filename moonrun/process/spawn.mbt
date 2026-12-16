@@ -5,6 +5,8 @@ pub fn HostProcess::spawn_child(
 ) -> @resource.Task raise {
   if spawn.command.contains_char('\u0000') ||
     spawn.cwd.contains_char('\u0000') ||
+    (spawn.search_path is Some(path) && path.contains_char('\u0000')) ||
+    (spawn.windows_search_cwd is Some(dir) && dir.contains_char('\u0000')) ||
     spawn.args.any(arg => arg.contains_char('\u0000')) {
     raise @sys.Invalid
   }
@@ -36,8 +38,12 @@ pub fn HostProcess::spawn_child(
     spawn.cwd,
     ..spawn.args,
     ..environment.map(truncate_nul),
-    "",
+    // Lookup fields are outside envc. Distinguish an empty PATH from an unset one.
+    spawn.search_path.map(path => "PATH=" + path).unwrap_or(""),
   ]
+  if @sys.platform is Windows {
+    parts.push(spawn.windows_search_cwd.unwrap_or(""))
+  }
   let text = parts.join("\u0000") + "\u0000"
   let input = @sys.native_bytes(text)
   let descriptors = spawn.stdio.map(fd => {

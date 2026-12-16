@@ -1,0 +1,174 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let projects : ReadOnlyArray[(String, String, String)] = [
+  ("sqlite3.mbt", "moonbit-community/sqlite3", "0.2.5"),
+  (
+    "openseek", "https://github.com/moonbitlang/openseek.git", "83823f2d83995d9222455ace0e8538aa68a25977",
+  ),
+  ("x", "moonbitlang/x", "0.5.10"),
+  ("cmark.mbt", "moonbit-community/cmark", "0.4.19"),
+  ("typst", "moonbitlang/typst", "0.1.15"),
+  ("toml", "moonbit-community/toml", "0.5.2"),
+]
+
+///|
+async fn fetch(
+  root : String,
+  name : String,
+  source : String,
+  rev : String,
+) -> String {
+  if name == "openseek" {
+    let cwd = root + "/openseek"
+    ignore(@process.run("git", ["init", "-q", cwd]))
+    ignore(@process.run("git", ["fetch", "-q", "--depth=1", source, rev], cwd~))
+    ignore(@process.run("git", ["checkout", "-q", "--detach", rev], cwd~))
+    return cwd
+  }
+  ignore(
+    @process.run(
+      "moon",
+      ["fetch", "--no-update", source + "@" + rev],
+      cwd=root,
+      extra_env={ "MOON_WORK": "off" },
+    ),
+  )
+  root + "/.repos/" + source + "/" + rev
+}
+
+///|
+async fn suite(
+  name : String,
+  cwd : String,
+  target : String,
+  runner : String,
+  cache : String,
+  mode : String,
+) -> String {
+  println("\{name} \{target} \{mode}")
+  let env = { "MOONRUN_OVERRIDE": runner, "MOONRUN_JIT_CACHE_DIR": cache }
+  if mode != "official" {
+    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
+  }
+  if name != "openseek" && name != "toml" {
+    env["MOON_WORK"] = "off"
+  }
+  if name == "sqlite3.mbt" {
+    env["MOONBIT_ASYNC_CHECK_FD_LEAK"] = "1"
+  }
+  let args = ["test", "--target", target, "-j", "1"]
+  if name == "openseek" {
+    args.append([
+      "tools_sdk", "tools_sdk/mcp", "tools_sdk/internal/bm25", "tools_sdk/internal/catalog",
+      "inspect", "openseek_tui/cmd/tui", "openseek_tui/tui",
+    ])
+  }
+  let result = @process.run(
+    "moon",
+    args,
+    cwd~,
+    extra_env=env,
+    stdout=Collect,
+    stderr=DuplicateStdout,
+    accepted_exit_code=_ => true,
+  )
+  let log = result.stdout_text()
+  guard result.exit_code == 0 &&
+    log.split("\n").filter(line => line.has_prefix("Total tests: ")).last()
+    is Some(summary) &&
+    !summary.contains("passed: 0,") else {
+    fail(log)
+  }
+  if mode == "cold" && !log.contains("JIT cache miss") {
+    fail("Missing cold cache trace")
+  }
+  if mode == "warm" &&
+    (!log.contains("JIT cache hit") || log.contains("JIT cache miss")) {
+    fail("Expected only JIT cache hits")
+  }
+  println(summary)
+  summary.to_owned()
+}
+
+///|
+async fn render(
+  cwd : String,
+  runner : String,
+  cache : String,
+  svg : String,
+) -> Bytes {
+  let wasm = cwd + "/_build/wasm/release/build/cmd/cmd.wasm"
+  ignore(
+    @process.run(
+      runner,
+      [wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg],
+      extra_env={ "MOONRUN_JIT_CACHE_DIR": cache },
+    ),
+  )
+  @fs.read_binary(svg)
+}
+
+///|
+async fn main {
+  let selected = @env.args()[1:]
+  for name in selected {
+    guard projects.any(p => p.0 == name) else {
+      fail("Unknown project: " + name)
+    }
+  }
+  ignore(
+    @process.run("moon", ["build", "moonrun", "--target", "native", "--release"]),
+  )
+  let build = @fs.realpath("_build")
+  let candidate = build +
+    "/native/release/build/moonbit-community/moonrun/moonrun.exe"
+  let root = @fs.tmpdir(prefix="moonrun-tests")
+  defer @fs.remove(root, recursive=true)
+  @env.unset_env_var("MOON_WORK")
+  for (name, source, rev) in projects {
+    if !selected.is_empty() && !selected.contains(name) {
+      continue
+    }
+    println("\{name} @ \{rev}")
+    let cwd = fetch(root, name, source, rev)
+    let targets = match name {
+      "x" | "cmark.mbt" | "toml" => ["wasm", "wasm-gc"]
+      _ => ["wasm"]
+    }
+    for target in targets {
+      let cache = root + "/cache-" + name + "-" + target
+      let expected = suite(name, cwd, target, "moonrun", cache, "official")
+      for mode in ["cold", "warm"] {
+        let summary = suite(name, cwd, target, candidate, cache, mode)
+        if summary != expected {
+          fail("Expected " + expected + " but got " + summary)
+        }
+      }
+    }
+    if name == "typst" {
+      ignore(
+        @process.run(
+          "moon",
+          ["build", "cmd", "--target", "wasm", "--release"],
+          cwd~,
+          extra_env={ "MOON_WORK": "off" },
+        ),
+      )
+      let cache = root + "/cache-render"
+      let svg = render(cwd, "moonrun", cache, root + "/official.svg")
+      for mode in ["cold", "warm"] {
+        guard render(cwd, candidate, cache, root + "/" + mode + ".svg") == svg else {
+          fail("Typst SVG mismatch (" + mode + ")")
+        }
+      }
+      println("Typst SVG matched (\{svg.length()} bytes)")
+    }
+  }
+}

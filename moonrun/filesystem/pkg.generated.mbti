@@ -20,7 +20,7 @@ pub struct HostFs {
 }
 pub fn HostFs::HostFs(@policy.Policy?, String, @stdio.Stdio, Map[String, String]) -> Self
 pub fn HostFs::authorize_at(Self, String, @resource.Resource?, Bool) -> Unit raise
-pub fn HostFs::authorize_path(Self, String, read? : Bool, write? : Bool, entry? : Bool) -> Unit raise
+pub fn HostFs::authorize_path(Self, String, read? : Bool, write? : Bool, entry? : Bool, requested? : String) -> Unit raise
 pub fn HostFs::authorize_resource(Self, @resource.Resource, Bool) -> Unit raise
 pub fn HostFs::create_dir(Self, String) -> Unit raise
 pub fn HostFs::is_dir(Self, String) -> Bool raise

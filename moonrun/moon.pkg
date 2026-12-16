@@ -4,6 +4,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/path",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/signal",
   "moonbitlang/core/string",
 }
 

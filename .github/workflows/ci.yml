@@ -58,3 +58,9 @@ jobs:
       - name: Test moonrun against compiled fixtures
         shell: bash
         run: bash scripts/test-moonrun.sh
+      - name: Run upstream CLI and embedding tests
+        if: runner.os == 'macOS' && github.event_name != 'push'
+        run: moon run tests/official.mbtx
+      - name: Compare ecosystem tests against the installed runner
+        if: runner.os == 'Linux' && github.event_name != 'push'
+        run: moon run tests/run.mbtx

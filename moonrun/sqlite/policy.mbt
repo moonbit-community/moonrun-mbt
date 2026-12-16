@@ -24,7 +24,7 @@ fn database_filename(
   let resolved = filesystem.resolve(path)
   let parent = @path.Path(resolved).dirname().to_string()
   try {
-    filesystem.authorize_path(resolved)
+    filesystem.authorize_path(resolved, requested=path)
     filesystem.authorize_path(parent)
     if (flags & 6) != 0 {
       filesystem.authorize_path(parent, read=false, write=true)

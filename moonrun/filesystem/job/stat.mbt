@@ -9,6 +9,7 @@ pub fn stat(
 ) -> @resource.Task raise {
   let capacity = @native_jobs.stat_length(request, capacity)
   filesystem.authorize_at(path, parent, follow)
+  let path = if parent is Some(_) { path } else { filesystem.resolve(path) }
   @resource.Task(
     @sys.stat_job(
       path,

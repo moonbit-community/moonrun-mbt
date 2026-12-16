@@ -107,7 +107,7 @@ fn Context::wasi_authorize(
       } else {
         "file read"
       },
-      target=Json::string(display).stringify(),
+      target=display,
     ) catch {
       @sys.OSError(_, ..) => raise WasiFailure(@wasi.Errno::Acces.to_i32())
       e => raise e

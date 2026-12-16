@@ -205,3 +205,49 @@ test "spawn rejects zero stdio instead of treating it as the invalid-fd sentinel
     assert_true(message.contains("Badf"))
   }
 }
+
+///|
+test "Windows resolves PATH from the guest and searches guest cwd before system directories" {
+  if !(@sys.platform is Windows) {
+    return
+  }
+  let cwd = @sys.tmpdir(prefix="moonrun-lookup-")
+  defer @sys.rmdir(cwd, recursive=true) |> ignore
+  @sys.mkdir(cwd + "/tools")
+  let env = @sys.inherited_environment()
+  let shell = @sys.read_file(
+    env.get("ComSpec").unwrap_or("C:\\Windows\\System32\\cmd.exe"),
+  )
+  @sys.write_file(cwd + "/tools/looktest.exe", shell)
+  @sys.write_file(cwd + "/hostname.exe", shell)
+  for key in env.keys().collect() {
+    for name in ["PATH", "NoDefaultCurrentDirectoryInExePath"] {
+      if @sys.environment_key_equal(key, key.length(), name, name.length()) {
+        env.remove(key)
+      }
+    }
+  }
+  env["PATH"] = "tools"
+  // Both names have eight characters. The copies of cmd.exe exit with 23.
+  let source =
+    #|(module
+    #| (import "moonbitlang/async" "process/make_env" (func $env (param i32) (result i64)))
+    #| (import "moonbitlang/async" "fd_util/invalid_fd" (func $invalid (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/spawn_job/windows" (func $spawn (param i32 i32 i64 i64 i64 i64 i32) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/run_job" (func $run (param i64)))
+    #| (import "moonbitlang/async" "thread_pool/job_get_ret" (func $ret (param i64) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/spawn_job_get_result_handle" (func $handle (param i64) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/make_wait_for_process_job" (func $wait (param i64 i32) (result i64)))
+    #| (memory (export "memory") 1)
+    #| (data (i32.const 0) "PROGRAM \00/\00d\00 \00/\00c\00 \00e\00x\00i\00t\00 \002\003\00")
+    #| (func (export "_start") (local $job i64)
+    #|   i32.const 0 i32.const 22 i32.const 1 call $env
+    #|   call $invalid call $invalid call $invalid i32.const 0 call $spawn local.tee $job call $run
+    #|   local.get $job call $handle local.get $job call $ret call $wait local.tee $job call $run
+    #|   local.get $job call $ret i32.const 23 i32.ne if unreachable end))
+  for name in ["looktest", "hostname"] {
+    let command = name.to_array().map(c => c.to_string() + "\\00").join("")
+    let guest = compile(source.replace(old="PROGRAM", new=command))
+    assert_eq(guest.run(cwd~, env~), Completed, msg=name)
+  }
+}

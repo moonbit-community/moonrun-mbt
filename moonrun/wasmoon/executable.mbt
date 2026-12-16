@@ -69,8 +69,13 @@ fn Context::execute_module(
         store, accepted, imports,
       )
   }
-  let jit = prepare_jit(code, input, store, instance, stack_size)
+  let (jit, loaded) = prepare_jit(code, input, store, instance, stack_size)
   defer jit.close()
+  self.no_stack_trace = no_stack_trace
+  self.trace_module = Some((jit.jit_module, loaded))
+  defer {
+    self.trace_module = None
+  }
   jit.install_hostcall_dispatcher(store, instance)
   let outcome : @termination.RunOutcome = try {
     if code.start is Some(index) {
@@ -141,6 +146,10 @@ fn Context::call(
           raise @vm.UncaughtException
         }
         let exception = store.get_exn(index)
+        if Some(exception.tag_addr) == self.guest_tag {
+          let reference = store.encode_native_exception(index)
+          raise MoonBitPanic(self.throw_stacks.get(reference).unwrap_or(""))
+        }
         if Some(exception.tag_addr) == self.host_exception_tag &&
           exception.values is [value] &&
           self.get(value) is HostError(error) {

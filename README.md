@@ -26,6 +26,10 @@ moon run moonrun -- program.wasm -- argument
 bash scripts/test-moonrun.sh
 ```
 
+Run the [ecosystem tests](tests/README.md#ecosystem-projects) with
+`moon run tests/run.mbtx` and the [upstream compatibility tests](tests/README.md#upstream-moonrun-compatibility)
+with `moon run tests/official.mbtx`.
+
 ## License
 
 [Apache-2.0](LICENSE).

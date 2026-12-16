@@ -18,6 +18,19 @@ fn guest_string(
   pointer : Int32,
   length : Int32,
 ) -> String raise @vm.RuntimeError {
+  guard decode_guest_string(caller, pointer, length) is Some(text) else {
+    raise @vm.LinkErrorDetail("invalid UTF-16 path")
+  }
+  text
+}
+
+///|
+// Unix needs a valid Unicode string. Windows accepts unpaired UTF-16 units.
+fn decode_guest_string(
+  caller : @vm.Caller,
+  pointer : Int32,
+  length : Int32,
+) -> String? raise @vm.RuntimeError {
   let memory = guest_memory(caller)
   let address = pointer.reinterpret_as_uint().to_int64()
   guard length >= 0 && address + length.to_int64() * 2L <= memory.byte_len() else {
@@ -33,12 +46,12 @@ fn guest_string(
       } else {
         !(unit >= 0xDC00 && unit <= 0xDFFF)
       }) else {
-        raise @vm.LinkErrorDetail("invalid UTF-16 path")
+        return None
       }
       high = unit >= 0xD800 && unit <= 0xDBFF
     }
     builder.write_char(unit.unsafe_to_char())
   }
-  guard !high else { raise @vm.LinkErrorDetail("invalid UTF-16 path") }
-  builder.to_string()
+  guard !high else { return None }
+  Some(builder.to_string())
 }

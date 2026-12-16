@@ -56,3 +56,63 @@ test "guest traps remain uncatchable after enabling host exceptions" {
   )
   assert_eq(program.run(no_stack_trace=true), Trapped("unreachable"))
 }
+
+///|
+test "rethrow keeps the stack of the original guest exception" {
+  let program = compile(
+    (
+      #|(module
+      #| (import "exception" "tag" (tag $error))
+      #| (import "exception" "throw" (func $throw))
+      #| (func $initial call $throw)
+      #| (func $cleanup call $throw)
+      #| (func $nested call $initial)
+      #| (func (export "_start")
+      #|   (block $outer (result exnref)
+      #|     (try_table (catch_ref $error $outer) call $nested)
+      #|     return)
+      #|   (block $inner (try_table (catch $error $inner) call $cleanup))
+      #|   throw_ref))
+    ),
+  )
+  guard program.run() is Trapped(message) else { fail("expected a panic") }
+  assert_true(message.contains("(func 1,"), msg=message)
+  assert_false(message.contains("(func 2,"), msg=message)
+  assert_true(message.contains("(func 3,"), msg=message)
+  assert_true(message.contains("(func 4,"), msg=message)
+  assert_eq(program.run(no_stack_trace=true), Trapped("Error"))
+}
+
+///|
+test "memory sanitizer keeps allocation frames when trap frames are disabled" {
+  let program = compile(
+    (
+      #|(module
+      #| (import "moonbit:ffi/memory-sanitizer" "register-object-alloc" (func $alloc (param i32 i32)))
+      #| (func $allocate i32.const 16 i32.const 128 call $alloc)
+      #| (func $nested call $allocate)
+      #| (func (export "_start") call $nested))
+    ),
+  )
+  guard program.run(no_stack_trace=true) is Trapped(message) else {
+    fail("expected a leak report")
+  }
+  assert_true(message.contains("allocation stack:"), msg=message)
+  assert_eq(message.split("    at ").count(), 4, msg=message)
+}
+
+///|
+test "ffi-bytes.fill returns a non-null reference" {
+  let program = compile(
+    (
+      #|(module
+      #| (import "ffi-bytes" "new" (func $new (param i32) (result (ref extern))))
+      #| (import "ffi-bytes" "fill" (func $fill (param (ref extern) i32 i32 i32) (result (ref extern))))
+      #| (import "ffi-bytes" "get" (func $get (param (ref extern) i32) (result i32)))
+      #| (func (export "_start")
+      #|   i32.const 8 call $new i32.const 0 i32.const 42 i32.const 8 call $fill
+      #|   i32.const 7 call $get i32.const 42 i32.ne if unreachable end))
+    ),
+  )
+  assert_eq(program.run(), Completed)
+}

@@ -5,20 +5,20 @@ pub fn HostFs::authorize_path(
   read~ : Bool = true,
   write~ : Bool = false,
   entry~ : Bool = false,
+  requested? : String,
 ) -> Unit raise {
   if self.policy is Some(policy) {
     let canonical = @policy.policy_path(path, entry)
-    if !(canonical is Some(path) && policy.allows_path(path, read~, write~)) {
-      self.stdio.deny(
-        if read && write {
-          "file access"
-        } else if write {
-          "file write"
-        } else {
-          "file read"
-        },
-        target=path,
-      )
+    let target = requested.unwrap_or(path)
+    if read &&
+      !(canonical is Some(full) &&
+      policy.allows_path(full, read=true, write=false)) {
+      self.stdio.deny("file read", target~)
+    }
+    if write &&
+      !(canonical is Some(full) &&
+      policy.allows_path(full, read=false, write=true)) {
+      self.stdio.deny("file write", target~)
     }
   }
 }
@@ -33,7 +33,7 @@ pub fn HostFs::authorize_at(
   if self.policy is None {
     return
   }
-  let path = if @path.Path(path).is_absolute() || parent is None {
+  let resolved = if @path.Path(path).is_absolute() || parent is None {
     self.resolve(path)
   } else {
     guard parent is Some(parent) && parent.path is Some(directory) else {
@@ -42,7 +42,7 @@ pub fn HostFs::authorize_at(
     }
     @working_directory.resolve_from(directory, path)
   }
-  self.authorize_path(path, entry=!follow)
+  self.authorize_path(resolved, entry=!follow, requested=path)
 }
 
 ///|

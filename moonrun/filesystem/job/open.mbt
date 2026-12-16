@@ -1,7 +1,7 @@
 ///|
 pub fn open(
   filesystem : @filesystem.HostFs,
-  path : String,
+  requested : String,
   access : Int32,
   create : Int32,
   append : Bool,
@@ -11,14 +11,16 @@ pub fn open(
   capacity : Int32,
   parent~ : @resource.Resource? = None,
 ) -> @resource.Task raise {
-  let (path, directory, name) = filesystem.resolve_at(parent, path)
+  let (path, directory, name) = filesystem.resolve_at(parent, requested)
+  let append = append && access is (1 | 2)
   filesystem.authorize_path(
     path,
+    requested~,
     read=access is (0 | 2 | 3),
-    write=access is (1 | 2) || create != 0 || append,
+    write=access is (1 | 2) || create != 0,
   )
   if (request & -14) != 0 {
-    filesystem.authorize_path(path)
+    filesystem.authorize_path(path, requested~)
   }
   ignore(@native_jobs.stat_length(request, capacity))
   guard access >= 0 &&

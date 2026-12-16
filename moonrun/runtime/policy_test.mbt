@@ -150,3 +150,38 @@ test "recursive removal unlinks a root symlink without deleting its target" {
     assert_true(!@sys.exists(directory + "/allowed/link"))
   }
 }
+
+///|
+test "open and stat diagnostics name the requested path and missing right" {
+  let cwd = @sys.tmpdir(prefix="moonrun-stat-")
+  defer @sys.rmdir(cwd, recursive=true) |> ignore
+  @sys.write_file(cwd + "/file", b"keep")
+  let policy = @runtime.Policy::from_json(
+    "{\"fs\":{\"read\":[\"file\"]}}",
+    source_dir=cwd,
+  )
+  let program = compile(
+    (
+      #|(module
+      #| (import "moonbitlang/async" "thread_pool/make_open_job" (func $open (param i32 i32 i32 i32 i32 i32 i32) (result i64)))
+      #| (import "moonbitlang/async" "thread_pool/make_statx_job" (func $stat (param i32 i32 i32 i32 i64 i32) (result i64)))
+      #| (import "moonbitlang/async" "fd_util/invalid_fd" (func $invalid (result i64)))
+      #| (import "moonbitlang/async" "thread_pool/run_job" (func $run (param i64)))
+      #| (memory (export "memory") 1)
+      #| (data (i32.const 0) "f\00i\00l\00e\00")
+      #| (data (i32.const 8) "o\00t\00h\00e\00r\00")
+      #| (func (export "_start")
+      #|   i32.const 0 i32.const 4 i32.const 2 i32.const 0 i32.const 0 i32.const 0 i32.const 0 call $open call $run
+      #|   i32.const 8 i32.const 5 i32.const 0 i32.const 8 call $invalid i32.const 1 call $stat call $run))
+    ),
+  )
+  let mut diagnostics = b""
+  assert_eq(
+    program.run(cwd~, policy~, stderr=bytes => diagnostics += bytes),
+    Completed,
+  )
+  assert_eq(
+    @utf8.decode(diagnostics),
+    "Sandbox policy blocked file write: \"file\"\nSandbox policy blocked file read: \"other\"\n",
+  )
+}

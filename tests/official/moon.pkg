@@ -1,0 +1,15 @@
+import {
+  "Milky2018/wasm_core/encoder",
+  "Milky2018/wasm_core/wat",
+  "moonbit-community/moonrun/runtime",
+  "moonbit-community/moonrun/async_sys" @sys,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "native"

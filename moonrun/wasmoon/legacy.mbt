@@ -167,7 +167,6 @@ fn Context::legacy_async_import(
       } else {
         None
       }
-      let path = if parent is Some(_) { path } else { filesystem.resolve(path) }
       if parent is Some(fd) {
         fd.retain()
       }
@@ -176,6 +175,11 @@ fn Context::legacy_async_import(
           host.new_job(
             () => {
               filesystem.authorize_at(path, parent, follow)
+              let path = if parent is Some(_) {
+                path
+              } else {
+                filesystem.resolve(path)
+              }
               let task = @native_jobs.make_native_job(
                 StatPath,
                 path,

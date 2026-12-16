@@ -29,7 +29,16 @@ test "WASI opens and directory operations use filesystem grants" {
     #|   (if (i32.ne (call $list (i32.const 3) (i32.const 80) (i32.const 128) (i64.const 0) (i32.const 48)) (i32.const 2)) (then unreachable))
     #|   (if (call $open (i32.const 3) (i32.const 1) (i32.const 23) (i32.const 4) (i32.const 2) (i64.const 16384) (i64.const 0) (i32.const 0) (i32.const 36)) (then unreachable))
     #|   (if (call $list (i32.load (i32.const 36)) (i32.const 80) (i32.const 128) (i64.const 0) (i32.const 48)) (then unreachable))))
-  assert_eq(compile(source).run(cwd~, policy~), Completed)
+  let mut diagnostics = b""
+  assert_eq(
+    compile(source).run(cwd~, policy~, stderr=bytes => diagnostics += bytes),
+    Completed,
+  )
+  assert_true(
+    @utf8.decode(diagnostics).has_prefix(
+      "Sandbox policy blocked file write: \"notes\"\n",
+    ),
+  )
   assert_eq(@sys.read_file(cwd + "/docs/done"), b"ok")
   assert_eq(@sys.read_file(cwd + "/notes"), b"keep")
 }
