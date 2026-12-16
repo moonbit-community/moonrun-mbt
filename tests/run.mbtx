@@ -3,15 +3,14 @@ import {
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/json",
 }
 ----
 
 ///|
 let projects : ReadOnlyArray[(String, String, String)] = [
   ("sqlite3.mbt", "moonbit-community/sqlite3", "0.2.5"),
-  (
-    "openseek", "https://github.com/moonbitlang/openseek.git", "83823f2d83995d9222455ace0e8538aa68a25977",
-  ),
+  ("openseek", "moonbitlang/openseek", "0.9.2"),
   ("x", "moonbitlang/x", "0.5.10"),
   ("cmark.mbt", "moonbit-community/cmark", "0.4.19"),
   ("typst", "moonbitlang/typst", "0.1.15"),
@@ -19,19 +18,21 @@ let projects : ReadOnlyArray[(String, String, String)] = [
 ]
 
 ///|
-async fn fetch(
+#derive(@json.ToJson)
+struct Project {
+  name : String
+  rev : String
+  cwd : String
+  env : Map[String, String]
+}
+
+///|
+async fn prepare(
   root : String,
   name : String,
   source : String,
   rev : String,
-) -> String {
-  if name == "openseek" {
-    let cwd = root + "/openseek"
-    ignore(@process.run("git", ["init", "-q", cwd]))
-    ignore(@process.run("git", ["fetch", "-q", "--depth=1", source, rev], cwd~))
-    ignore(@process.run("git", ["checkout", "-q", "--detach", rev], cwd~))
-    return cwd
-  }
+) -> Project {
   ignore(
     @process.run(
       "moon",
@@ -40,39 +41,40 @@ async fn fetch(
       extra_env={ "MOON_WORK": "off" },
     ),
   )
-  root + "/.repos/" + source + "/" + rev
-}
-
-///|
-async fn suite(
-  name : String,
-  cwd : String,
-  target : String,
-  runner : String,
-  cache : String,
-  mode : String,
-) -> String {
-  println("\{name} \{target} \{mode}")
-  let env = { "MOONRUN_OVERRIDE": runner, "MOONRUN_JIT_CACHE_DIR": cache }
-  if mode != "official" {
-    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
-  }
-  if name != "openseek" && name != "toml" {
+  let cwd = root + "/.repos/" + source + "/" + rev
+  let env : Map[String, String] = Map([])
+  if name == "openseek" {
+    // The layout test expects this directory from a sibling module omitted
+    // by Mooncakes. Nested moon check tests also need workspace discovery.
+    @fs.mkdir(cwd + "/cmd/viz_app/e2e", recursive=true, allow_existing=true)
+  } else if name != "toml" {
     env["MOON_WORK"] = "off"
   }
   if name == "sqlite3.mbt" {
     env["MOONBIT_ASYNC_CHECK_FD_LEAK"] = "1"
   }
-  let args = ["test", "--target", target, "-j", "1"]
-  if name == "openseek" {
-    args.append([
-      "tools_sdk", "tools_sdk/mcp", "tools_sdk/internal/bm25", "tools_sdk/internal/catalog",
-      "inspect", "openseek_tui/cmd/tui", "openseek_tui/tui",
-    ])
+  { name, rev, cwd, env, }
+}
+
+///|
+async fn suite(
+  project : Project,
+  target : String,
+  runner : String,
+  cache : String,
+  mode : String,
+) -> String {
+  let { name, cwd, .. } = project
+  println("\{name} \{target} \{mode}")
+  let env = project.env.copy()
+  env["MOONRUN_OVERRIDE"] = runner
+  env["MOONRUN_JIT_CACHE_DIR"] = cache
+  if mode != "official" {
+    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
   }
   let result = @process.run(
     "moon",
-    args,
+    ["test", "--target", target, "-j", "1"],
     cwd~,
     extra_env=env,
     stdout=Collect,
@@ -117,11 +119,30 @@ async fn render(
 
 ///|
 async fn main {
-  let selected = @env.args()[1:]
+  let args = @env.args()
+  let selected = if args is [_, "--prepare", _, ..] {
+    args[3:]
+  } else {
+    args[1:]
+  }
   for name in selected {
     guard projects.any(p => p.0 == name) else {
       fail("Unknown project: " + name)
     }
+  }
+  let requested = projects.filter(p => {
+    selected.is_empty() || selected.contains(p.0)
+  })
+  @env.unset_env_var("MOON_WORK")
+  // The benchmark reuses these modules and test settings outside its timed runs.
+  if args is [_, "--prepare", root, ..] {
+    @fs.mkdir(root, permission=0o700)
+    let prepared = []
+    for (name, source, rev) in requested {
+      prepared.push(prepare(root, name, source, rev))
+    }
+    @fs.write_text(root + "/projects.json", @json.to_json(prepared).stringify())
+    return
   }
   ignore(
     @process.run("moon", ["build", "moonrun", "--target", "native", "--release"]),
@@ -131,22 +152,19 @@ async fn main {
     "/native/release/build/moonbit-community/moonrun/moonrun.exe"
   let root = @fs.tmpdir(prefix="moonrun-tests")
   defer @fs.remove(root, recursive=true)
-  @env.unset_env_var("MOON_WORK")
-  for (name, source, rev) in projects {
-    if !selected.is_empty() && !selected.contains(name) {
-      continue
-    }
+  for (name, source, rev) in requested {
     println("\{name} @ \{rev}")
-    let cwd = fetch(root, name, source, rev)
+    let project = prepare(root, name, source, rev)
+    let cwd = project.cwd
     let targets = match name {
       "x" | "cmark.mbt" | "toml" => ["wasm", "wasm-gc"]
       _ => ["wasm"]
     }
     for target in targets {
       let cache = root + "/cache-" + name + "-" + target
-      let expected = suite(name, cwd, target, "moonrun", cache, "official")
+      let expected = suite(project, target, "moonrun", cache, "official")
       for mode in ["cold", "warm"] {
-        let summary = suite(name, cwd, target, candidate, cache, mode)
+        let summary = suite(project, target, candidate, cache, mode)
         if summary != expected {
           fail("Expected " + expected + " but got " + summary)
         }

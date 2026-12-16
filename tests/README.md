@@ -8,8 +8,7 @@ guest stack unwinding on all three CI platforms.
 ## Ecosystem projects
 
 Run `moon update` first to refresh the registry index. The script uses
-`moon fetch --no-update` for published modules and a shallow Git checkout
-for OpenSeek so its workspace members share the same revision.
+`moon fetch --no-update` for all six published modules.
 
 ```sh
 # All six projects
@@ -23,11 +22,15 @@ moon run tests/run.mbtx -- x cmark.mbt typst toml
 | Selector | Upstream tests | Targets |
 | --- | --- | --- |
 | `sqlite3.mbt` | `moonbit-community/sqlite3` with async descriptor leak checks | wasm |
-| `openseek` | OpenSeek tools SDK, MCP, BM25, catalog, Inspect and two TUI packages | wasm |
+| `openseek` | `moonbitlang/openseek` main module, including agent, session, CLI and MCP tests | wasm |
 | `x` | `moonbitlang/x` | wasm, wasm-gc |
 | `cmark.mbt` | `moonbit-community/cmark` | wasm, wasm-gc |
 | `typst` | `moonbitlang/typst` and a CLI render of [sample.typ](sample.typ) | wasm |
 | `toml` | `moonbit-community/toml` workspace including the TOML conformance tests | wasm, wasm-gc |
+
+OpenSeek's layout test expects `cmd/viz_app/e2e` from a sibling module.
+The script creates that empty directory in the temporary copy and leaves
+workspace discovery enabled for the nested `moon check` tests.
 
 [run.mbtx](run.mbtx) pins the upstream versions and builds this repository's
 Release runner. For each target it runs `moon test -j 1` with the installed
