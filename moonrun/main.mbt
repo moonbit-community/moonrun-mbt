@@ -1,5 +1,8 @@
 ///|
 async fn main {
+  // Guest code runs synchronously. Leave cancellation to the CLI signal relay
+  // instead of queuing it on the suspended native event loop.
+  @signal.set_global_cancellation_signals([])
   let inherited_policy = if @env.get_env_var("MOONRUN_INHERITED_POLICY")
     is Some(token) {
     @env.unset_env_var("MOONRUN_INHERITED_POLICY")
@@ -43,7 +46,37 @@ async fn main {
       }
     } else if arg == "--help" || arg == "-h" {
       @sys.stdout.write(
-        "Usage: moonrun [OPTIONS] <PATH> [ARGS]...\n\nOptions:\n  @<FILE>            Read initial arguments from a UTF-8 response file\n  --test-args <SELECTION>  Execute MoonBit tests\n  --policy <PATH>    Restrict core/async host access and WASI filesystem access\n  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here\n  --stack-size <KiB>  Guest stack size (default: 16384)\n  --no-stack-trace    Omit guest stack traces\n  -h, --help         Print help\n  -V, --version      Print version\n",
+        (
+          #|Usage: moonrun [OPTIONS] <PATH> [ARGS]...
+          #|
+          #|Options:
+          #|  @<FILE>            Read initial arguments from a UTF-8 response file
+          #|  --test-args <SELECTION>  Execute MoonBit tests
+          #|  --policy <PATH>    Experimental: Sandbox wasm runtime host access
+          #|                     using a JSON, TOML, or .mbtx policy file
+          #|  --policy-source-dir <PATH>  Resolve relative policy filesystem roots here
+          #|  --stack-size <KiB>  Guest stack size (default: 16384)
+          #|  --no-stack-trace    Omit guest stack traces
+          #|  -h, --help         Print help
+          #|  -V, --version      Print version
+          #|
+          #|Supplying --policy enables deny-by-default mode. Grant only the access needed.
+          #|For example, this JSON policy inherits the environment, permits all file
+          #|reads and allows spawning programs with arbitrary arguments.
+          #|  {"env": {"from_host": ["*"]}, "fs": {"read": ["*"]}, "process": {"spawn": true}}
+          #|
+          #|Hostname connect rules also permit DNS lookup. For example, net.connect containing "api.deepseek.com:443"
+          #|allows resolving api.deepseek.com. Use net.bind to allow a listening address.
+          #|
+          #|For scoped spawning, process.allow entries match the exact requested program
+          #|and an optional prefix of argument tokens. Omitting args_prefix allows any arguments.
+          #|Rules apply to the logical request, not the executable eventually selected through PATH.
+          #|Native child processes can have ambient filesystem, network, and process access.
+          #|
+          #|In the V8 runner process.virtualize defaults to false. This Wasmoon build
+          #|does not support virtual processes or the V8 flags --virtual-process and --daemon.
+          #|
+        ),
       )
       return
     } else if arg == "--version" || arg == "-V" {

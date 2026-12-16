@@ -31,6 +31,6 @@ import {
 }
 
 options(
-  "native-stub": [ "windows_time.c", "wasi_windows_path.c" ],
+  "native-stub": [ "windows_time.c", "wasi_windows_path.c", "guest_stack.c" ],
   supported_targets: "native",
 )

@@ -8,7 +8,11 @@ pub fn Stdio::deny(
     2,
     @utf8.encode(
       "Sandbox policy blocked \{action}" +
-      (if target.is_empty() { "" } else { ": \{target}" }) +
+      (if target.is_empty() {
+        ""
+      } else {
+        ": \{Json::string(target).stringify()}"
+      }) +
       "\n",
     ),
   )

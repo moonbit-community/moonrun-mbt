@@ -309,8 +309,24 @@ fn Context::process_import(
       } else {
         self.runtime.cwd
       }
+      let search_path = @environment.environment_entry(self.runtime.env, "PATH").map(entry => {
+          entry.1
+        },
+      )
       let spawn = @process.SpawnOptions::{
         command,
+        // Executable lookup belongs to the calling guest, even when the child
+        // is given an empty or overridden environment.
+        search_path: if windows &&
+          @environment.environment_entry(
+            self.runtime.env,
+            "NoDefaultCurrentDirectoryInExePath",
+          )
+          is None {
+          Some(self.runtime.cwd + ";" + search_path.unwrap_or(""))
+        } else {
+          search_path
+        },
         args: argv,
         env,
         stdio: descriptors,

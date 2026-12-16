@@ -43,6 +43,7 @@ fn poll_process(handle : @sys.Fd, pid : Int32) -> Int32 raise @sys.OSError {
 ///|
 pub(all) struct SpawnOptions {
   command : String
+  search_path : String?
   args : Array[String]
   env : Array[String]
   stdio : Array[@resource.Resource?]

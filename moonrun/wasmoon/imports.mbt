@@ -8,21 +8,22 @@ fn Context::register(
   let host_exception_tag = store.alloc_tag({ params: [ExternRef], results: [], })
   self.host_exception_tag = Some(host_exception_tag)
   let imports = @vm.Imports(store)
-  let exception : @wasm.Module = {
-    ..@wasm.Module(),
-    types: [@wasm.SubType::func([], [])],
-    type_rec_groups: [0],
-    tags: [{ type_idx: 0, }],
-    funcs: [0],
-    codes: [{ locals: [], body: [Throw(0)], }],
-    exports: [{ name: "throw", desc: Func(0), }, { name: "tag", desc: Tag(0), }],
-  }
-  linker.register(
+  // Capture the call site before unwinding. Throw the imported tag so
+  // try_table in the guest can still handle the exception.
+  let guest_tag = store.alloc_tag({ params: [], results: [], })
+  self.guest_tag = Some(guest_tag)
+  imports.add_tag("exception", "tag", guest_tag)
+  imports.add_func(
     "exception",
-    @executor.instantiate_module_with_imports(
-      linker.get_store(),
-      exception,
-      @vm.Imports(linker.get_store()),
+    "throw",
+    store.alloc_throwing_host_func_with_caller(
+      (_, _) => {
+        self.throw_stack = self.guest_stack()
+        let exception = store.guest_exception(guest_tag, [])
+        defer exception.close()
+        exception.throw_into_guest()
+      },
+      func_type={ params: [], results: [], },
     ),
   )
   if code.imports.any(entry => entry.mod_name == "wasi_snapshot_preview1") {
@@ -132,7 +133,13 @@ fn Context::register(
               }
             } catch {
               error => {
-                let error = import_error(error)
+                let error = match (family, import_error(error)) {
+                  (Some(_), @vm.OutOfBoundsMemoryAccess) =>
+                    @vm.AsyncHostError("\{module_name}.\{name} failed: Fault")
+                  (Some(Buffer), @vm.TypeMismatch) =>
+                    @vm.AsyncHostError("\{module_name}.\{name} failed: Badf")
+                  (_, error) => error
+                }
                 // JS string builtins trap; ABI validation and operation errors
                 // throw like the Rust runner's host bindings. Engine resource
                 // failures and process exit are not converted to exceptions.

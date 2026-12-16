@@ -5,6 +5,7 @@ pub fn HostFs::authorize_path(
   read~ : Bool = true,
   write~ : Bool = false,
   entry~ : Bool = false,
+  requested? : String,
 ) -> Unit raise {
   if self.policy is Some(policy) {
     let canonical = @policy.policy_path(path, entry)
@@ -17,7 +18,7 @@ pub fn HostFs::authorize_path(
         } else {
           "file read"
         },
-        target=path,
+        target=requested.unwrap_or(path),
       )
     }
   }

@@ -7,19 +7,31 @@ fn Context::memory_sanitizer(
   let ptr = i32(args[if name == "register-object-alloc" { 1 } else { 0 }]).reinterpret_as_uint()
   match name {
     "register-object-alloc" => {
-      if self.sanitizer_objects.get(ptr) is Some(size) {
-        raise @vm.LinkErrorDetail(
-          "object \{ptr} is already live with size \{size}",
+      if self.sanitizer_objects.get(ptr) is Some((size, stack)) {
+        raise @vm.AsyncHostError(
+          "moonbit:ffi/memory-sanitizer.register-object-alloc failed: object \{ptr} is already live with size \{size}" +
+          (if stack.is_empty() {
+            ""
+          } else {
+            "\nprevious allocation stack:" +
+            stack +
+            "\ncurrent allocation stack:" +
+            self.guest_stack()
+          }),
         )
       }
-      // FIXME: Record allocation frames when Wasmoon exposes guest stacks:
-      // https://github.com/Milky2018/wasmoon/issues/547
-      self.sanitizer_objects[ptr] = i32(args[0]).reinterpret_as_uint()
+      self.sanitizer_objects[ptr] = (
+        i32(args[0]).reinterpret_as_uint(),
+        self.guest_stack(allocation=true),
+      )
       []
     }
     "register-object-free" => {
       guard self.sanitizer_objects.contains(ptr) else {
-        raise @vm.LinkErrorDetail("invalid object \{ptr}")
+        raise @vm.AsyncHostError(
+          "moonbit:ffi/memory-sanitizer.register-object-free failed: invalid object \{ptr}" +
+          self.guest_stack(),
+        )
       }
       self.sanitizer_objects.remove(ptr)
       []
@@ -34,7 +46,7 @@ fn Context::memory_sanitizer(
 fn Context::sanitizer_leak_report(self : Context) -> String {
   let total = self.sanitizer_objects
     .values()
-    .fold(init=0UL, (sum, size) => sum + size.to_uint64())
+    .fold(init=0UL, (sum, size) => sum + size.0.to_uint64())
   let count = self.sanitizer_objects.length()
   let report = StringBuilder()
   report.write_string(
@@ -43,9 +55,11 @@ fn Context::sanitizer_leak_report(self : Context) -> String {
   let pointers = self.sanitizer_objects.keys().to_array()
   pointers.sort()
   for ptr in pointers {
-    report.write_string(
-      "\nleaked object \{ptr} (\{self.sanitizer_objects[ptr]} bytes)",
-    )
+    let (size, stack) = self.sanitizer_objects[ptr]
+    report.write_string("\nleaked object \{ptr} (\{size} bytes)")
+    if !stack.is_empty() {
+      report.write_string("\nallocation stack:" + stack)
+    }
   }
   report.to_string()
 }

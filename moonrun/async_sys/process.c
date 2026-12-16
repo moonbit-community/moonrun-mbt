@@ -9,12 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <errno.h>
 #ifdef _WIN32
 #include <windows.h>
 typedef HANDLE child_fd;
 typedef WCHAR child_char;
 #else
-#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -38,7 +38,7 @@ MOONBIT_FFI_EXPORT void moonrun_child_init(void) {
 }
 
 typedef struct {
-  child_char *input, *command, *cwd, **argv, **env;
+  child_char *input, *command, *cwd, *search_path, **argv, **env;
   child_fd stdio[3], notify, handle;
   child_fd policy_fd;
   unsigned char *policy;
@@ -168,13 +168,53 @@ static int child_notify(guest_child *p) {
 }
 
 #ifdef _WIN32
+// CreateProcessW uses the parent PATH even with a custom environment block.
+// Resolve bare program names separately, leaving the original argv intact.
+static int windows_program(guest_child *p, WCHAR **application) {
+  WCHAR *name = p->command;
+  int quoted = *name == L'"';
+  if (quoted) ++name;
+  size_t length = wcscspn(name, quoted ? L"\"" : L" \t");
+  if (!length) return ERROR_INVALID_PARAMETER;
+  if (wcscspn(name, L"\\/:") < length) return 0;
+  const WCHAR *path = p->search_path ? p->search_path : L"";
+  size_t capacity = 32768;
+  WCHAR *directories = calloc(capacity * 3 + wcslen(path) + 4, sizeof(WCHAR));
+  *application = calloc(capacity, sizeof(WCHAR));
+  if (!directories || !*application) { free(directories); return ERROR_NOT_ENOUGH_MEMORY; }
+  int error = ERROR_FILENAME_EXCED_RANGE;
+  DWORD size = GetModuleFileNameW(NULL, directories, 32768);
+  if (!size || size >= capacity) goto done;
+  WCHAR *cursor = wcsrchr(directories, L'\\');
+  if (!cursor) goto done;
+  *cursor++ = L';';
+  size = GetSystemDirectoryW(cursor, 32768);
+  if (!size || size >= capacity) goto done;
+  cursor += size;
+  *cursor++ = L';';
+  size = GetWindowsDirectoryW(cursor, 32768);
+  if (!size || size >= capacity) goto done;
+  cursor += size;
+  *cursor++ = L';';
+  wcscpy(cursor, path);
+  WCHAR saved = name[length];
+  name[length] = 0;
+  size = SearchPathW(directories, name, L".exe", 32768, *application, NULL);
+  name[length] = saved;
+  if (!size) error = GetLastError();
+  else if (size < capacity) error = 0;
+done:
+  free(directories);
+  return error;
+}
+
 static int child_spawn(guest_child *p) {
   STARTUPINFOEXW startup = {0};
   PROCESS_INFORMATION info = {0};
   startup.StartupInfo.cb = sizeof(startup);
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
   HANDLE inherited[4]; int count = 0, error = 0;
-  WCHAR *environment = NULL;
+  WCHAR *environment = NULL, *application = NULL;
   for (int i = 0; i < 3; ++i) {
     HANDLE fd = p->stdio[i];
     if (fd == INVALID_HANDLE_VALUE) fd = GetStdHandle(i == 0 ? STD_INPUT_HANDLE : i == 1 ? STD_OUTPUT_HANDLE : STD_ERROR_HANDLE);
@@ -212,7 +252,8 @@ static int child_spawn(guest_child *p) {
     size_t length = wcslen(p->env[i]) + 1;
     memcpy(cursor, p->env[i], length * sizeof(WCHAR)); cursor += length;
   }
-  if (!CreateProcessW(NULL, p->command, NULL, NULL, count != 0,
+  if ((error = windows_program(p, &application))) goto done;
+  if (!CreateProcessW(application, p->command, NULL, NULL, count != 0,
       CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED |
       (p->no_console ? CREATE_NO_WINDOW : 0), environment, p->cwd, &startup.StartupInfo, &info)) { error = GetLastError(); goto done; }
   if (p->job && !AssignProcessToJobObject(p->job, info.hProcess)) {
@@ -226,12 +267,48 @@ static int child_spawn(guest_child *p) {
   }
   CloseHandle(info.hThread);
 done:
+  free(application);
   free(environment);
   if (startup.lpAttributeList) { DeleteProcThreadAttributeList(startup.lpAttributeList); free(startup.lpAttributeList); }
   for (int i = 0; i < count; ++i) if (inherited[i] != p->policy_fd) CloseHandle(inherited[i]);
   return error;
 }
 #else
+// posix_spawnp reads the host environ, independently of its envp argument.
+// Try the guest's candidates directly, preserving search order and EACCES.
+static int spawn_program(guest_child *p, pid_t *pid,
+    const posix_spawn_file_actions_t *actions, const posix_spawnattr_t *attr) {
+  if (!*p->command) return ENOENT;
+  if (strchr(p->command, '/'))
+    return posix_spawn(pid, p->command, actions, attr, p->argv, p->env);
+  const char *path = p->search_path;
+#ifdef __APPLE__
+  if (!path) path = "/usr/bin:/bin";
+#elif defined(__linux__) && !defined(__GLIBC__)
+  if (!path) path = "/usr/local/bin:/bin:/usr/bin";
+#else
+  if (!path) path = "/bin:/usr/bin";
+#endif
+  size_t length = strlen(p->command);
+  char *candidate = malloc(strlen(path) + length + 2);
+  if (!candidate) return ENOMEM;
+  int result = ENOENT;
+  for (;;) {
+    const char *end = strchr(path, ':');
+    size_t n = end ? (size_t)(end - path) : strlen(path);
+    memcpy(candidate, path, n);
+    if (n && candidate[n - 1] != '/') candidate[n++] = '/';
+    memcpy(candidate + n, p->command, length + 1);
+    int error = posix_spawn(pid, candidate, actions, attr, p->argv, p->env);
+    if (error == EACCES) result = EACCES;
+    else if (error != ENOENT && error != ENOTDIR) { result = error; break; }
+    if (!end) break;
+    path = end + 1;
+  }
+  free(candidate);
+  return result;
+}
+
 static int child_spawn(guest_child *p) {
   posix_spawnattr_t attr;
   int error = posix_spawnattr_init(&attr);
@@ -258,8 +335,7 @@ static int child_spawn(guest_child *p) {
 #endif
   if (error) goto done;
   pid_t pid;
-  if (strchr(p->command, '/')) error = posix_spawn(&pid, p->command, &actions, &attr, p->argv, p->env);
-  else error = posix_spawnp(&pid, p->command, &actions, &attr, p->argv, p->env);
+  error = spawn_program(p, &pid, &actions, &attr);
   if (!error) {
     p->pid = pid;
 #ifdef __linux__
@@ -370,6 +446,7 @@ MOONBIT_FFI_EXPORT void *moonrun_child_start(unsigned char *input, int length, i
   p->cwd = cursor; while (*cursor) ++cursor; ++cursor;
   for (int i = 0; i < argc; ++i) { p->argv[i] = cursor; while (*cursor) ++cursor; ++cursor; }
   for (int i = 0; i < envc; ++i) { p->env[i] = cursor; while (*cursor) ++cursor; ++cursor; }
+  p->search_path = *cursor ? cursor + 5 : NULL; /* skip PATH= */
 #ifdef _WIN32
   InitializeCriticalSection(&p->mutex);
   if (!DuplicateHandle(GetCurrentProcess(), notify, GetCurrentProcess(), &p->notify, 0, FALSE, DUPLICATE_SAME_ACCESS)) goto fail;
