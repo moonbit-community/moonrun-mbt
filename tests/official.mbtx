@@ -1,0 +1,95 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+async fn checkout(
+  cwd : String,
+  repo : String,
+  revision : String,
+  paths : Array[String],
+) -> Unit {
+  ignore(@process.run("git", ["init", "-q", cwd]))
+  ignore(
+    @process.run("git", ["fetch", "-q", "--depth=1", repo, revision], cwd~),
+  )
+  ignore(
+    @process.run("git", ["checkout", "-q", "FETCH_HEAD", "--", ..paths], cwd~),
+  )
+}
+
+///|
+async fn main {
+  @env.unset_env_var("MOON_WORK")
+  @env.unset_env_var("MOONBIT_ASYNC_CHECK_FD_LEAK")
+  let root = @fs.tmpdir(prefix="moonrun-official")
+  defer @fs.remove(root, recursive=true)
+  let repo_path = @env.get_env_var("MOON_REPO")
+  let cases = "crates/moonrun/tests"
+  checkout(
+    root,
+    repo_path.unwrap_or("https://github.com/moonbitlang/moon.git"),
+    "bfc3989d3d58c99d5a9c1f5afc0e4b2e720b8f02",
+    [cases],
+  )
+  // The async workspaces resolve this submodule relative to the Moon checkout.
+  let lib = root + "/third_party/moonbitlang_async"
+  checkout(
+    lib,
+    repo_path
+    .map(repo => repo + "/third_party/moonbitlang_async")
+    .unwrap_or("https://github.com/moonbitlang/async.git"),
+    "d53eadfc623d343edaf01f0b11dad28badcb1274",
+    ["src", "moon.mod"],
+  )
+  @fs.rename(
+    root + "/" + cases + "/test_cases/test_sqlite_async.in/test",
+    lib + "/src/test",
+  )
+  @fs.rename(
+    root + "/" + cases + "/test_cases/test_virtual_moon.in/parent",
+    lib + "/src/virtual_parent",
+  )
+  let args = @env.args()[1:]
+  let (runner, flags) = match args {
+    ["--reference", .. rest] =>
+      (
+        @process.run("which", ["moonrun"], stdout=Collect)
+        .stdout_text()
+        .trim()
+        .to_owned(),
+        rest,
+      )
+    _ => {
+      ignore(
+        @process.run("moon", [
+          "build", "moonrun", "--target", "native", "--release",
+        ]),
+      )
+      (
+        @fs.realpath(
+          "_build/native/release/build/moonbit-community/moonrun/moonrun.exe",
+        ),
+        args,
+      )
+    }
+  }
+  let result = @process.run(
+    "moon",
+    ["-C", "tests/official", "test", ".", ..flags],
+    extra_env={
+      "MOONRUN_CASES": @fs.realpath(root + "/" + cases),
+      "MOONRUN_ASYNC": lib,
+      "MOONRUN_UNDER_TEST": runner,
+      "MOONRUN_JIT_CACHE_DIR": root + "/cache",
+    },
+    accepted_exit_code=_ => true,
+  )
+  if result.exit_code != 0 {
+    fail("Official compatibility suite failed")
+  }
+}
