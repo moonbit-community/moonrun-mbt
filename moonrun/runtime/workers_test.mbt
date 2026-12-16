@@ -9,6 +9,7 @@ test "a reused worker delivers each assignment id through its event bus" {
     #| (import "moonbitlang/async" "thread_pool/spawn_worker" (func $spawn (param i32 i64) (result i64)))
     #| (import "moonbitlang/async" "thread_pool/wake_worker" (func $wake (param i64 i32 i64)))
     #| (import "moonbitlang/async" "thread_pool/free_job" (func $free (param i64)))
+    #| (import "moonbitlang/async" "thread_pool/cancel_worker" (func $legacy (param i64) (result i32)))
     #| (import "moonbitlang/async" "thread_pool/cancel_worker_with_retry" (func $status (param i64) (result i32)))
     #| (import "moonbitlang/async" "thread_pool/job_get_ret" (func $ret (param i64) (result i32)))
     #| (import "moonbitlang/async" "thread_pool/fetch_completion/unix" (func $fetch (param i64 i32 i32) (result i32)))
@@ -25,6 +26,7 @@ test "a reused worker delivers each assignment id through its event bus" {
     #|   i32.const 1 i32.lt_s if unreachable end
     #|   COMPLETION
     #|   local.get $worker call $status i32.const 2 i32.ne if unreachable end
+    #|   local.get $worker call $legacy i32.const 1 i32.ne if unreachable end
     #|   local.get $job call $ret if unreachable end
     #|   local.get $job call $free
     #|   local.get $id i32.const 50 i32.lt_s if
@@ -44,6 +46,46 @@ test "a reused worker delivers each assignment id through its event bus" {
     ),
   )
   assert_eq([program.run(), program.run()], [Completed, Completed])
+}
+
+///|
+test "Unix legacy cancellation delivers only finished jobs after worker reuse" {
+  if @sys.platform is Windows {
+    return
+  }
+  let source =
+    #|(module
+    #| (import "moonbitlang/async" "event_bus/create" (func $bus (result i64)))
+    #| (import "moonbitlang/async" "event_bus/wait" (func $wait (param i64 i32) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/init_thread_pool" (func $pool (param i64) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/make_sleep_job" (func $sleep (param i32) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/spawn_worker" (func $spawn (param i32 i64) (result i64)))
+    #| (import "moonbitlang/async" "thread_pool/wake_worker" (func $wake (param i64 i32 i64)))
+    #| (import "moonbitlang/async" "thread_pool/cancel_worker" (func $legacy (param i64) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/cancel_worker_with_retry" (func $retry (param i64) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/fetch_completion/unix" (func $fetch (param i64 i32 i32) (result i32)))
+    #| (import "moonbitlang/async" "thread_pool/worker_enter_idle" (func $idle (param i64)))
+    #| (import "moonbitlang/async" "thread_pool/job_get_ret" (func $ret (param i64) (result i32)))
+    #| (memory (export "memory") 1)
+    #| (func (export "_start") (local $bus i64) (local $pool i64) (local $worker i64) (local $job i64)
+    #|   call $bus local.tee $bus call $pool local.set $pool
+    #|   i32.const 41 i32.const 250 call $sleep call $spawn local.set $worker
+    #|   local.get $worker call $retry i32.const 1 i32.ne if unreachable end
+    #|   loop $again
+    #|     local.get $bus i32.const 1000 call $wait i32.const 1 i32.lt_s if unreachable end
+    #|     local.get $pool i32.const 0 i32.const 1 call $fetch i32.const 4 i32.ne if unreachable end
+    #|     local.get $worker call $retry i32.const 1 i32.eq br_if $again
+    #|   end
+    #|   local.get $worker call $idle
+    #|   i32.const 250 call $sleep local.set $job
+    #|   local.get $worker i32.const 42 local.get $job call $wake
+    #|   local.get $worker call $legacy if unreachable end
+    #|   local.get $bus i32.const 1000 call $wait i32.const 1 i32.lt_s if unreachable end
+    #|   local.get $pool i32.const 0 i32.const 1 call $fetch i32.const 4 i32.ne if unreachable end
+    #|   i32.const 0 i32.load i32.const 42 i32.ne if unreachable end
+    #|   local.get $worker call $idle
+    #|   local.get $job call $ret drop))
+  assert_eq(compile(source).run(), Completed)
 }
 
 ///|

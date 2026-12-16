@@ -131,6 +131,7 @@ struct worker {
   pthread_t thread;
   pthread_mutex_t mutex;
   pthread_cond_t condition;
+  atomic_int32_t retry_enabled;
 #endif
   atomic_int32_t state, inside_cancellable_region, stopping, notice;
   struct job *job;
@@ -175,7 +176,9 @@ static struct sigaction previous_cancellation;
 
 static void cancellation_handler(int sig, siginfo_t *info, void *context) {
   struct worker *worker = current_worker;
-  if (worker && worker->bus && load_atomic(&worker->state) == 1 &&
+  // Legacy guests treat every notice as a finished job.
+  if (worker && worker->bus && load_atomic(&worker->retry_enabled) &&
+      load_atomic(&worker->state) == 1 &&
       load_atomic(&worker->inside_cancellable_region)) {
     int saved_errno = errno;
     if (compare_atomic(&worker->notice, 0, 1) == 0) {
@@ -360,6 +363,9 @@ MOONBIT_FFI_EXPORT int moonrun_native_worker_restart(struct worker *worker,
     worker->job = JOB_HEADER(payload);
     worker->id = id;
     store_atomic(&worker->notice, 0);
+#ifndef _WIN32
+    store_atomic(&worker->retry_enabled, 0);
+#endif
     store_atomic(&worker->state, 0);
 #ifdef _WIN32
     SetEvent(worker->event);
@@ -375,20 +381,29 @@ MOONBIT_FFI_EXPORT int moonrun_native_worker_restart(struct worker *worker,
   return ready;
 }
 MOONBIT_FFI_EXPORT int moonrun_native_worker_done(struct worker *worker) { return load_atomic(&worker->state) == 2; }
-MOONBIT_FFI_EXPORT void moonrun_native_worker_cancel(struct worker *worker) {
-  if (compare_atomic(&worker->state, 0, 1) == 2) return;
+/* 0 asks the scheduler to retry later, 1 asks it to wait for a notice. */
+static int32_t cancel_worker(struct worker *worker) {
+  if (compare_atomic(&worker->state, 0, 1) == 2) return 1;
   if (worker->job->cancel_handler) worker->job->cancel_handler(worker->job->payload);
 #ifdef _WIN32
-  CancelSynchronousIo(worker->thread);
+  if (CancelSynchronousIo(worker->thread)) return 1;
+  return GetLastError() == ERROR_NOT_FOUND ? 0 : -1;
 #else
   pthread_kill(worker->thread, SIGUSR2);
+  return load_atomic(&worker->retry_enabled);
 #endif
+}
+MOONBIT_FFI_EXPORT int32_t moonrun_native_worker_cancel(struct worker *worker, int32_t with_retry) {
+#ifndef _WIN32
+  store_atomic(&worker->retry_enabled, with_retry);
+#endif
+  return cancel_worker(worker);
 }
 MOONBIT_FFI_EXPORT void moonrun_native_worker_free(struct worker *worker) {
   /* Cancellation can race with entering a syscall. Retry until the worker
    * acknowledges completion, as in Rust moonrun's cancellation state machine. */
   while (!moonrun_native_worker_done(worker)) {
-    moonrun_native_worker_cancel(worker);
+    cancel_worker(worker);
 #ifdef _WIN32
     Sleep(1);
 #else
@@ -721,6 +736,6 @@ MOONBIT_FFI_EXPORT int moonrun_native_worker_id(struct worker *worker) { return 
 /* Retrying at VM checkpoints covers cancellation racing with syscall entry,
  * including Windows ERROR_NOT_FOUND and an embedding loop's signal handler. */
 MOONBIT_FFI_EXPORT int moonrun_native_worker_poll(struct worker *worker) {
-  if (load_atomic(&worker->state) == 1) moonrun_native_worker_cancel(worker);
+  if (load_atomic(&worker->state) == 1) cancel_worker(worker);
   return moonrun_native_worker_done(worker);
 }
