@@ -57,18 +57,19 @@ fn Context::worker_import(
       guard host.workers.get(i64(args[0])) is Some(worker) else {
         raise @vm.TypeMismatch
       }
-      if name == "thread_pool/cancel_worker_with_retry" &&
-        worker.completion is Some(_) {
+      let with_retry = name == "thread_pool/cancel_worker_with_retry"
+      if with_retry && worker.completion is Some(_) {
         raise @vm.TypeMismatch
       }
       if worker.done {
-        [I32(2)]
-      } else {
-        if worker.task is Some(task) {
-          task.cancel()
-        }
-        [I32(1)]
+        return [I32(if with_retry { 2 } else { 1 })]
       }
+      guard worker.task is Some(task) else { raise @vm.TypeMismatch }
+      let status = task.cancel(with_retry)
+      if status < 0 {
+        @sys.check_errno("cancel worker")
+      }
+      [I32(status)]
     }
     "thread_pool/job_get_ret"
     | "thread_pool/job_get_err"

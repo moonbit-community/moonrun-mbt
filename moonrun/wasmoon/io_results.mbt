@@ -206,7 +206,7 @@ fn Context::io_result_import(
       if name == "io/cancel_io_result/windows" {
         if io.pending {
           if io.task is Some(task) {
-            task.cancel()
+            ignore(task.cancel(false))
           }
           [I32(1)]
         } else {

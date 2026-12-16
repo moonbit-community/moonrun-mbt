@@ -185,7 +185,7 @@ pub extern "C" fn Worker::restart(
 pub extern "C" fn Worker::done(self : Worker) -> Bool = "moonrun_native_worker_done"
 
 ///|
-pub extern "C" fn Worker::cancel(self : Worker) -> Unit = "moonrun_native_worker_cancel"
+pub extern "C" fn Worker::cancel(self : Worker, with_retry : Bool) -> Int32 = "moonrun_native_worker_cancel"
 
 ///|
 pub extern "C" fn Worker::close(self : Worker) -> Unit = "moonrun_native_worker_free"

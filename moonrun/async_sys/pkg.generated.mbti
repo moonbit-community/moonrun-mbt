@@ -464,7 +464,7 @@ pub(all) enum SyncMode {
 
 #external
 pub type Worker
-pub fn Worker::cancel(Self) -> Unit
+pub fn Worker::cancel(Self, Bool) -> Int32
 pub fn Worker::close(Self) -> Unit
 pub fn Worker::done(Self) -> Bool
 pub fn Worker::has_notice(Self) -> Bool
