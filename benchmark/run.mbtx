@@ -14,7 +14,7 @@ let revision = "bfc3989d3d58c99d5a9c1f5afc0e4b2e720b8f02"
 
 ///|
 let modes : ReadOnlyArray[String] = [
-  "v8", "wasmoon", "wasmoon-warm", "wasmtime",
+  "v8", "wasmoon", "wasmtime",
 ]
 
 ///|
@@ -197,9 +197,6 @@ struct Measurement {
   errors : Array[String]
   wall : Double
   cpu : Double
-  hits : Int32
-  misses : Int32
-  kib : Int32
   samples : String
   tail : String
 }
@@ -210,19 +207,11 @@ async fn measure(
   dir : String,
   mode : String,
   round : Int32,
-  modules : Int32,
 ) -> Measurement {
-  let warm = mode == "wasmoon-warm"
-  let engine = if warm { "wasmoon" } else { mode }
-  let cache = dir + "/wasmoon-cache"
-  let runner = dir + "/../bin/" + engine
+  let runner = dir + "/../bin/" + mode
   let env = project.env.copy()
   env["MOONRUN_OVERRIDE"] = runner
   env["LC_ALL"] = "C"
-  if engine == "wasmoon" {
-    env["MOONRUN_JIT_CACHE_DIR"] = if warm { cache } else { "" }
-    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
-  }
   let prefix = "\{dir}/\{round}-\{mode}"
   let rendering = project.name == "typst-render"
   let svg = prefix + ".svg"
@@ -248,19 +237,11 @@ async fn measure(
     status = command.wait()
     guard sampler.wait() == 0 else { fail("Sampling failed for " + prefix) }
   })
-  let mut hits = 0
-  let mut misses = 0
   let mut wall = 0.0
   let mut cpu = 0.0
   let counts : Map[String, Int32] = Map([])
   let errors = []
   for line in @fs.read_lines(prefix + ".log") {
-    if line == "JIT cache hit" {
-      hits += 1
-    }
-    if line == "JIT cache miss" {
-      misses += 1
-    }
     if line.has_prefix("[") &&
       line.contains("] test ") &&
       line.contains(" failed") {
@@ -287,7 +268,7 @@ async fn measure(
     }
     let bytes = @fs.read_binary(svg)
     guard !bytes.is_empty() &&
-      (round == 0 || bytes == @fs.read_binary(dir + "/0-wasmoon-warm.svg")) else {
+      (round == 0 || bytes == @fs.read_binary(dir + "/0-v8.svg")) else {
       fail("Empty or mismatched Typst SVG: " + prefix)
     }
   }
@@ -307,20 +288,8 @@ async fn measure(
     fail("Incomplete measurement: " + prefix)
   }
   println(
-    "\{mode} #\{round}  \{wall}s  \{failed} failed, \{skipped} skipped  cache \{hits}/\{hits+misses}",
+    "\{mode} #\{round}  \{wall}s  \{failed} failed, \{skipped} skipped",
   )
-  guard (if warm {
-    hits + misses == modules && (round == 0 || misses == 0)
-  } else {
-    hits + misses == 0
-  }) else {
-    fail("Unexpected cache counts: " + prefix)
-  }
-  let kib = if warm {
-    @string.parse_int(output("du", ["-sk", cache]).before("\t").unwrap())
-  } else {
-    0
-  }
   let tail = @fs.read_text(prefix + ".tail").trim().to_owned()
   {
     mode,
@@ -334,9 +303,6 @@ async fn measure(
     errors,
     wall,
     cpu,
-    hits,
-    misses,
-    kib,
     samples,
     tail,
   }
@@ -368,12 +334,12 @@ async fn suite(
     }
   }
   println("\{modules.length()} modules in \{dir}")
-  ignore(measure(project, dir, "wasmoon-warm", 0, modules.length()))
+  ignore(measure(project, dir, "v8", 0))
   let rows : Array[Measurement] = []
   for i in 0..<5 {
     for j in 0..<modes.length() {
       let mode = modes[(i + j) % modes.length()]
-      let row = measure(project, dir, mode, i + 1, modules.length())
+      let row = measure(project, dir, mode, i + 1)
       let reference = baseline.unwrap_or(rows.get(0).unwrap_or(row))
       guard row.total == reference.total &&
         row.unsupported == reference.unsupported &&
@@ -389,7 +355,6 @@ async fn suite(
   }
   let measurements = @json.to_json(rows)
   @fs.write_text(dir + "/rows.json", measurements.stringify())
-  @fs.remove(dir + "/wasmoon-cache", recursive=true)
   results.push({
     "name": name,
     "rev": rev,

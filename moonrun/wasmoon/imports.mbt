@@ -18,10 +18,8 @@ fn Context::register(
     "throw",
     store.alloc_throwing_host_func_with_caller(
       (_, _) => {
-        guard self.trace_module is Some((jit, _)) else {
-          raise @vm.TypeMismatch
-        }
-        let stack = self.guest_stack()
+        guard self.trace_module is Some(jit) else { raise @vm.TypeMismatch }
+        let stack = self.guest_stack(0)
         jit.throw_store_exception_values(guest_tag, [])
         if !stack.is_empty() {
           self.throw_stacks[capture_pending_exception()] = stack

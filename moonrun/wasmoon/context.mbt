@@ -14,8 +14,7 @@ pub struct Context {
   priv mut guest_tag : Int32?
   priv throw_stacks : Map[Int64, String]
   priv mut no_stack_trace : Bool
-  priv mut trace_module : (@jit.JITModule, @compiler.LoadedArtifact)?
-  priv frame_sizes : Map[Int32, Int32]
+  priv mut trace_module : @jit.JITModule?
   priv sanitizer_objects : Map[UInt32, (UInt32, String)]
   priv source_map : @source_map.SourceMap?
 }
@@ -41,7 +40,6 @@ pub fn Context::Context(
     throw_stacks: Map([]),
     no_stack_trace: false,
     trace_module: None,
-    frame_sizes: Map([]),
     filesystem_results: @filesystem.OperationResults(),
     sanitizer_objects: Map([]),
   }

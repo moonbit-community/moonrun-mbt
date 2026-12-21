@@ -34,14 +34,12 @@ workspace discovery enabled for the nested `moon check` tests.
 
 [run.mbtx](run.mbtx) pins the upstream versions and builds this repository's
 Release runner. For each target it runs `moon test -j 1` with the installed
-`moonrun`, then twice with the local runner using a fresh JIT cache. Each
-run must succeed and report the same test totals, including skips and
-unsupported tests. The script checks for a cache miss on the first local
-run and only hits on the second.
+`moonrun`, then with the local tiered runner. Both runs must succeed and
+report the same test totals, including skips and unsupported tests.
 
 The Typst check also compiles the Release CLI, disables system font discovery
 and compares the generated SVG files byte for byte. The script removes the
-temporary project copies, build outputs and JIT caches when it exits.
+temporary project copies and build outputs when it exits.
 
 ## Upstream moonrun compatibility
 

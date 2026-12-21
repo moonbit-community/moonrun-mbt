@@ -9,7 +9,6 @@ import {
   "moonbitlang/core/env",
   "moonbit-community/moonrun/runtime/environment",
   "Milky2018/wasmoon/executor",
-  "Milky2018/wasmoon_jit" @compiler,
   "Milky2018/wasmoon/jit",
   "Milky2018/wasmoon/jit/execution" @jit_context,
   "moonbit-community/moonrun/filesystem",

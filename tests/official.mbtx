@@ -79,7 +79,6 @@ async fn main {
       "MOONRUN_CASES": @fs.realpath(root + "/" + cases),
       "MOONRUN_ASYNC": lib,
       "MOONRUN_UNDER_TEST": runner,
-      "MOONRUN_JIT_CACHE_DIR": root + "/cache",
     },
     accepted_exit_code=_ => true,
   )

@@ -18,14 +18,14 @@ fn Context::memory_sanitizer(
             (if self.no_stack_trace {
               ""
             } else {
-              "\ncurrent allocation stack:" + self.guest_stack()
+              "\ncurrent allocation stack:" + self.guest_stack(args.length())
             })
           }),
         )
       }
       self.sanitizer_objects[ptr] = (
         i32(args[0]).reinterpret_as_uint(),
-        self.guest_stack(allocation=true),
+        self.guest_stack(args.length(), allocation=true),
       )
       []
     }
@@ -33,7 +33,7 @@ fn Context::memory_sanitizer(
       guard self.sanitizer_objects.contains(ptr) else {
         raise @vm.AsyncHostError(
           "moonbit:ffi/memory-sanitizer.register-object-free failed: invalid object \{ptr}" +
-          self.guest_stack(),
+          self.guest_stack(args.length()),
         )
       }
       self.sanitizer_objects.remove(ptr)

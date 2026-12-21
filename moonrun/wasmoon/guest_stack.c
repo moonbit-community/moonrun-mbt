@@ -2,12 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
-// Wasmoon 0.23 hostcall_import_trampoline.mbt places the return PC after
-// the 16-byte aligned value vector and one saved register/padding slot.
 extern int wasmoon_native_fiber_stack_bounds(uintptr_t *, uintptr_t *, uintptr_t *, size_t *);
-extern int64_t wasmoon_jit_get_hostcall_values_ptr(void);
-extern int32_t wasmoon_jit_get_hostcall_num_args(void);
-extern int32_t wasmoon_jit_get_hostcall_num_results(void);
 
 // Use the same immutable exception reference as catch_ref and throw_ref.
 // Only called inside a hostcall after the JIT has staged the exception.
@@ -19,33 +14,97 @@ MOONBIT_FFI_EXPORT int64_t moonrun_capture_pending_exception(void) {
   return exception_capture_current(get_current_jit_context());
 }
 
-static uintptr_t guest_sp(uintptr_t *top) {
-  uintptr_t low;
-  if (!wasmoon_native_fiber_stack_bounds(&low, top, NULL, NULL)) return 0;
-  uintptr_t values = (uintptr_t)wasmoon_jit_get_hostcall_values_ptr();
-  size_t slots = (size_t)wasmoon_jit_get_hostcall_num_args() + wasmoon_jit_get_hostcall_num_results();
-  size_t bytes = ((slots * 8 + 15) & ~(size_t)15) + 16;
-  if (values < low || values >= *top || bytes > *top - values) return 0;
-  return values + bytes;
-}
+// Wasmoon 0.25 no longer publishes the hostcall's argument vector in TLS.
+// Unwind the native callback up to the import trampoline. It preserves the
+// guest frame pointer and places the value vector at its stack pointer.
+extern int64_t wasmoon_jit_get_hostcall_ptr(void);
+typedef struct {
+  uintptr_t sp;
+  uintptr_t fp;
+} guest_frame;
 
-MOONBIT_FFI_EXPORT int64_t moonrun_guest_call_pc(void) {
-  uintptr_t high, sp = guest_sp(&high);
-  int64_t pc = 0;
-  if (sp) memcpy(&pc, (void *)(sp - 8), 8);
-  return pc;
+#if defined(_WIN32)
+#include <windows.h>
+static guest_frame hostcall_caller(void) {
+  CONTEXT ctx;
+  RtlCaptureContext(&ctx);
+  for (int i = 0; i < 128; i++) {
+    DWORD64 base;
+    PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
+    if (!fn) break;
+    PVOID data;
+    DWORD64 frame;
+    int bridge = base + fn->BeginAddress == (uintptr_t)wasmoon_jit_get_hostcall_ptr();
+    RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &data, &frame, NULL);
+    if (bridge) return (guest_frame){ctx.Rsp, ctx.Rbp};
+  }
+  return (guest_frame){0};
 }
-
-MOONBIT_FFI_EXPORT int32_t moonrun_guest_return_pcs(int32_t size, int64_t *pcs, int32_t capacity) {
-  uintptr_t high, sp = guest_sp(&high);
-  // Both JIT targets save [previous FP, return PC] at the top of the
-  // caller frame. x64 CALL pushes its PC outside the reported frame size.
-  uintptr_t bytes = (uint32_t)size;
-#if defined(__x86_64__) || defined(_M_X64)
-  bytes += 8;
+#elif defined(__APPLE__)
+#include <libunwind.h>
+static guest_frame hostcall_caller(void) {
+  unw_context_t ctx;
+  unw_cursor_t cursor;
+  unw_getcontext(&ctx);
+  unw_init_local(&cursor, &ctx);
+  for (int i = 0; i < 128; i++) {
+    unw_proc_info_t info;
+    if (unw_get_proc_info(&cursor, &info) < 0) break;
+    // The JIT trampoline has no unwind record. A zero step still restores
+    // its registers on Darwin. Never step beyond this boundary.
+    int step = unw_step(&cursor);
+    if (step < 0) break;
+    if (info.start_ip == (uintptr_t)wasmoon_jit_get_hostcall_ptr()) {
+      unw_word_t sp, fp;
+#if defined(__aarch64__)
+      int reg = UNW_ARM64_FP;
+#else
+      int reg = UNW_X86_64_RBP;
 #endif
-  if (!sp || bytes < 16 || bytes > high - sp) return 1;
-  uintptr_t fp = sp + bytes - 16;
+      if (unw_get_reg(&cursor, UNW_REG_SP, &sp) == 0 &&
+          unw_get_reg(&cursor, reg, &fp) == 0) return (guest_frame){sp, fp};
+      break;
+    }
+    if (!step) break;
+  }
+  return (guest_frame){0};
+}
+#else
+#include <unwind.h>
+static _Unwind_Reason_Code trace_frame(struct _Unwind_Context *ctx, void *ptr) {
+  guest_frame *frame = ptr;
+  if (frame->sp) {
+    frame->sp = _Unwind_GetCFA(ctx);
+#if defined(__aarch64__)
+    frame->fp = _Unwind_GetGR(ctx, 29);
+#else
+    frame->fp = _Unwind_GetGR(ctx, 6);
+#endif
+    return _URC_END_OF_STACK;
+  }
+  if (_Unwind_GetRegionStart(ctx) == (uintptr_t)wasmoon_jit_get_hostcall_ptr())
+    frame->sp = 1;
+  return _URC_NO_REASON;
+}
+static guest_frame hostcall_caller(void) {
+  guest_frame frame = {0};
+  _Unwind_Backtrace(trace_frame, &frame);
+  return frame;
+}
+#endif
+
+MOONBIT_FFI_EXPORT int32_t moonrun_guest_return_pcs(int32_t slots, int64_t *pcs, int32_t capacity) {
+  uintptr_t low, high;
+  if (capacity <= 0 || slots < 0 ||
+      !wasmoon_native_fiber_stack_bounds(&low, &high, NULL, NULL)) return 0;
+  guest_frame frame = hostcall_caller();
+  // Both targets save the return PC just above the aligned argument vector
+  // and one saved register or padding slot.
+  size_t bytes = (((size_t)slots * 8 + 15) & ~(size_t)15) + 16;
+  if (frame.sp < low || frame.sp >= high || bytes > high - frame.sp) return 0;
+  uintptr_t sp = frame.sp + bytes;
+  memcpy(pcs, (void *)(sp - 8), 8);
+  uintptr_t fp = frame.fp;
   int32_t count = 1;
   while (count < capacity && fp >= sp && fp < high && !(fp % sizeof(uintptr_t)) &&
          high - fp >= 2 * sizeof(uintptr_t)) {

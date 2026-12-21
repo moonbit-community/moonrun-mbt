@@ -93,10 +93,10 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#f3f6f7; padding:
   <h2>Checks and reproducibility</h2>
   <p id="checks"></p>
   <div id="failures"></div>
-  <details><summary>Run order, exit codes and cache verification</summary><div class="scroll"><table id="audit"></table></div></details>
+  <details><summary>Run order and exit codes</summary><div class="scroll"><table id="audit"></table></div></details>
   <details><summary>Environment and method</summary>
     <pre id="environment"></pre>
-    <p>Each suite reuses the same prebuilt Wasm artifacts. The script checks SHA-256 hashes before and after measurement. V8 and Wasmtime use the official runner's defaults. Wasmoon runs with disk caching disabled or reuses a dedicated cache across processes after one untimed pass.</p>
+    <p>Each suite reuses the same prebuilt Wasm artifacts. The script checks SHA-256 hashes before and after measurement. V8 and Wasmtime use the official runner's defaults. Wasmoon uses its tiered engine. Each workload starts with one excluded V8 pass.</p>
     <p>Wall time includes the entire test or render command. CPU time sums user and system time across cores. RSS adds resident memory across the process tree at each sample, approximately every 20 ms. Shared pages may be counted more than once. Concurrency counts direct children of Moon, including processes waiting on I/O.</p>
   </details>
 </section>
@@ -107,8 +107,8 @@ const {meta, suites} = JSON.parse($("data").textContent);
 const full = suites.find(s=>s.name==="core")?.rows;
 const skip = suites.find(s=>s.name==="core-skip-zlib")?.rows;
 const modes = [...new Set(suites[0].rows.map(run => run.mode))];
-const labels = ["V8", "Wasmoon · off", "Wasmoon · warm", "Wasmtime"];
-const colors = ["#4462bc", "#63a399", "#007966", "#7b51a4"];
+const labels = ["V8", "Wasmoon · tiered", "Wasmtime"];
+const colors = ["#4462bc", "#007966", "#7b51a4"];
 const name = mode => labels[modes.indexOf(mode)];
 const color = mode => colors[modes.indexOf(mode)];
 const mark = mode => `<span class="dot" style="background:${color(mode)}"></span>${name(mode)}`;
@@ -174,10 +174,8 @@ ${Object.entries(s.env).map(([key,value])=>key+"="+value).join("\n")}
         `<div class="rail"><div style="background:${color(m)};width:${100*mid(m)/max}%"></div></div>`,
         format(a[0])+" – "+format(a.at(-1)),m===base?"—":diff(mid(m),mid(base))];
     }));
-  const off = "wasmoon", warm = "wasmoon-warm";
-  const wins = rows.filter(r=>r.mode===warm && r.wall<rows.find(o=>o.round===r.round && o.mode===off).wall).length;
   $("insights").innerHTML = `<p><b>${name(sorted[0])}</b> has the lowest median for ${$("metric").selectedOptions[0].text.toLowerCase()}.</p>
-    <p><b>Wasmoon warm vs off</b> · ${diff(mid(warm,"wall"),mid(off,"wall"))} wall time, ${diff(mid(warm,"cpu"),mid(off,"cpu"))} CPU time, ${diff(mid(warm,"rss"),mid(off,"rss"))} peak RSS. Warm finished sooner in ${wins}/5 rounds.</p>`;
+    <p><b>Wasmoon tiered vs V8</b> · ${diff(mid("wasmoon","wall"),mid("v8","wall"))} wall time, ${diff(mid("wasmoon","cpu"),mid("v8","cpu"))} CPU time, ${diff(mid("wasmoon","rss"),mid("v8","rss"))} peak RSS.</p>`;
   if (!$("comparison").hidden) table("impact",["Runner","Full ("+unit+")","Skip ("+unit+")","Change"],
     modes.map(m=>{
       const a = median(full,m,key), b = median(skip,m,key);
@@ -193,8 +191,8 @@ ${Object.entries(s.env).map(([key,value])=>key+"="+value).join("\n")}
   const details = (title,items) => items.length ? `<details><summary>${title}</summary><pre>${escapeText(items.join("\n"))}</pre></details>` : "";
   $("failures").innerHTML = details("Shared failures",common) +
     details("Other failures by round",rows.flatMap(r=>extra(r).map(e=>`#${r.round} ${name(r.mode)} · ${e}`)));
-  table("audit",["Runner","Round","Exit","Passed","Failed","Hits / loads","Disk (MiB)"],
-    rows.map(r=>[mark(r.mode),r.round,r.status,rendering?"—":r.passed,rendering?"—":r.failed,r.hits ? r.hits+" / "+(r.hits+r.misses) : "—", r.kib ? (r.kib/1024).toFixed(1) : "—"]));
+  table("audit",["Runner","Round","Exit","Passed","Failed"],
+    rows.map(r=>[mark(r.mode),r.round,r.status,rendering?"—":r.passed,rendering?"—":r.failed]));
   draw();
 }
 

@@ -1,8 +1,5 @@
 ///|
-async fn main {
-  // Guest code runs synchronously. Leave cancellation to the CLI signal relay
-  // instead of queuing it on the suspended native event loop.
-  @signal.set_global_cancellation_signals([])
+fn main {
   let inherited_policy = if @env.get_env_var("MOONRUN_INHERITED_POLICY")
     is Some(token) {
     @env.unset_env_var("MOONRUN_INHERITED_POLICY")
@@ -164,7 +161,7 @@ async fn main {
       (Some(policy), None) | (None, Some(policy)) => Some(policy)
       (None, None) => None
     }
-    let program = load_cli_program(path, policy)
+    let program = @runtime.Module::load_file(path)
     match
       run_cli(
         program, guest_args, test_args, policy, stack_size, no_stack_trace,

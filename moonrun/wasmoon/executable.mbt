@@ -1,23 +1,6 @@
 ///|
-pub fn Context::execute(
-  self : Context,
-  linker : @vm.Linker,
-  code : @wasm.Module,
-  bytes : Bytes,
-  selection : Array[(String, Array[(UInt32, UInt32)])]?,
-  stack_size~ : Int64 = 16L * 1024L * 1024L,
-  no_stack_trace~ : Bool = false,
-) -> @termination.RunOutcome raise {
-  self.execute_module(
-    linker,
-    code,
-    None,
-    Raw(bytes),
-    selection,
-    stack_size,
-    no_stack_trace,
-  )
-}
+/// Use Wasmoon's tiered engine budget for returns and loop backedges.
+const TIERING_BUDGET : Int32 = 32_000_000
 
 ///|
 /// Run a binary whose decoded instruction positions and validation evidence
@@ -30,53 +13,32 @@ pub fn Context::execute_validated(
   stack_size~ : Int64 = 16L * 1024L * 1024L,
   no_stack_trace~ : Bool = false,
 ) -> @termination.RunOutcome raise {
-  self.execute_module(
-    linker,
-    input.validated.snapshot(),
-    Some(input.validated),
-    input.jit,
-    selection,
-    stack_size,
-    no_stack_trace,
-  )
-}
-
-///|
-priv enum JITInput {
-  Raw(Bytes)
-  Validated(@compiler.ValidatedJITInput, closed_table~ : Bool)
-  Prepared(@compiler.LoadedArtifact)
-}
-
-///|
-fn Context::execute_module(
-  self : Context,
-  linker : @vm.Linker,
-  code : @wasm.Module,
-  validated : @validator.ValidatedModule?,
-  input : JITInput,
-  selection : Array[(String, Array[(UInt32, UInt32)])]?,
-  stack_size : Int64,
-  no_stack_trace : Bool,
-) -> @termination.RunOutcome raise {
+  let code = input.validated.snapshot()
   let imports = self.register(linker, code)
   let store = linker.get_store()
-  let instance = match validated {
-    None =>
-      @executor.instantiate_module_with_imports_unstarted(store, code, imports)
-    Some(accepted) =>
-      @executor.instantiate_validated_module_with_imports_unstarted(
-        store, accepted, imports,
-      )
-  }
-  let (jit, loaded) = prepare_jit(code, input, store, instance, stack_size)
+  let instance = @executor.instantiate_validated_module_with_imports_unstarted(
+    store,
+    input.validated,
+    imports,
+  )
+  // Bind before start so the guest stack limit and diagnostics apply to start too.
+  let jit = @jit_context.bind_nova(
+    store,
+    input.validated,
+    instance,
+    budget=Some(TIERING_BUDGET),
+    source_module=Some(input.bytes),
+    instruction_sources=input.sources,
+  )
   defer jit.close()
+  guard jit.jit_module.configure_native_fiber_stack_size(stack_size) else {
+    raise @vm.LinkErrorDetail("failed to configure JIT native fibers")
+  }
   self.no_stack_trace = no_stack_trace
-  self.trace_module = Some((jit.jit_module, loaded))
+  self.trace_module = Some(jit.jit_module)
   defer {
     self.trace_module = None
   }
-  jit.install_hostcall_dispatcher(store, instance)
   let outcome : @termination.RunOutcome = try {
     if code.start is Some(index) {
       self.call(jit, store, instance, index, []) |> ignore

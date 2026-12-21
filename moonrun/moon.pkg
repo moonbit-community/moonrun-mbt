@@ -2,20 +2,13 @@ import {
   "moonbit-community/moonrun/async_sys" @sys,
   "moonbit-community/moonrun/runtime",
   "moonbitlang/core/env",
-  "moonbitlang/core/path",
-  "moonbitlang/core/async/fs",
-  "moonbitlang/core/async/signal",
   "moonbitlang/core/string",
 }
-
-import {
-  "moonbitlang/core/async",
-} for "wbtest"
 
 pkgtype(kind: "executable")
 
 supported_targets = "native"
 
 options(
-  "native-stub": [ "cli_signals.c", "jit_cache.c" ],
+  "native-stub": [ "cli_signals.c" ],
 )

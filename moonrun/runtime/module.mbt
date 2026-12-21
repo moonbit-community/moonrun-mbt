@@ -12,41 +12,14 @@ pub fn Module::from_bytes(
   bytes : Bytes,
   name~ : String = "<module>",
 ) -> Module raise {
-  // Each run owns the Store. Built-in imports never write guest tables.
-  let input = @wasmoon.ValidatedProgram::parse(bytes, closed_table=true)
+  let input = @wasmoon.ValidatedProgram::parse(bytes)
   { input, name, executable: None, source_map: None, }
 }
 
 ///|
 pub fn Module::load_file(path : String) -> Module raise {
   let bytes = @sys.read_file(path)
-  let input = @wasmoon.ValidatedProgram::parse(bytes, closed_table=true)
-  Module::from_file(path, bytes, input)
-}
-
-///|
-/// Prepare a file using an existing trusted directory for native code.
-/// Returns the module and whether Wasmoon reused a cached module artifact.
-/// Cache I/O is best effort. Validation and compilation errors still propagate.
-pub async fn Module::load_file_cached(
-  path : String,
-  cache_dir~ : String,
-) -> (Module, Bool) {
-  let bytes = @sys.read_file(path)
-  let (input, hit) = @wasmoon.ValidatedProgram::load_or_compile(
-    bytes,
-    cache_dir~,
-    closed_table=true,
-  )
-  (Module::from_file(path, bytes, input), hit)
-}
-
-///|
-fn Module::from_file(
-  path : String,
-  bytes : Bytes,
-  input : @wasmoon.ValidatedProgram,
-) -> Module raise {
+  let input = @wasmoon.ValidatedProgram::parse(bytes)
   {
     input,
     name: path,

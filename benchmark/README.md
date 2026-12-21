@@ -32,15 +32,14 @@ Selectors can be combined and duplicates run once. `--compare-zlib` adds
 both core runs to the selection. On its own it runs only that pair.
 
 The script builds Release runners and prebuilds each workload before timing
-it. It rotates four configurations over five rounds at Moon's default
+it. It rotates three configurations over five rounds at Moon's default
 concurrency. V8 and Wasmtime use the official runner's defaults. Wasmoon
-runs with its JIT cache disabled and with a verified warm cache. Each
-workload has its own cache and an excluded warm-up pass.
+uses tiered execution. Each workload has one excluded V8 warm-up pass.
 
 Open the printed `_build/benchmark/run.*/report.html` offline. The overview
 sums median wall times across selected workloads, excluding the extra zlib
 comparison. Select a workload to inspect wall time, CPU time, memory,
-cache hits and failures. Each workload directory contains raw logs, module
+and failures. Each workload directory contains raw logs, module
 hashes and `rows.json`. A completed benchmark can include failing tests.
 
 Each run checks out `moonbitlang/moon` at `bfc3989d3` in a temporary clone.

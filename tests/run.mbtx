@@ -61,17 +61,12 @@ async fn suite(
   project : Project,
   target : String,
   runner : String,
-  cache : String,
   mode : String,
 ) -> String {
   let { name, cwd, .. } = project
   println("\{name} \{target} \{mode}")
   let env = project.env.copy()
   env["MOONRUN_OVERRIDE"] = runner
-  env["MOONRUN_JIT_CACHE_DIR"] = cache
-  if mode != "official" {
-    env["MOONRUN_JIT_CACHE_TRACE"] = "1"
-  }
   let result = @process.run(
     "moon",
     ["test", "--target", target, "-j", "1"],
@@ -88,13 +83,6 @@ async fn suite(
     !summary.contains("passed: 0,") else {
     fail(log)
   }
-  if mode == "cold" && !log.contains("JIT cache miss") {
-    fail("Missing cold cache trace")
-  }
-  if mode == "warm" &&
-    (!log.contains("JIT cache hit") || log.contains("JIT cache miss")) {
-    fail("Expected only JIT cache hits")
-  }
   println(summary)
   summary.to_owned()
 }
@@ -103,7 +91,6 @@ async fn suite(
 async fn render(
   cwd : String,
   runner : String,
-  cache : String,
   svg : String,
 ) -> Bytes {
   let wasm = cwd + "/_build/wasm/release/build/cmd/cmd.wasm"
@@ -111,7 +98,6 @@ async fn render(
     @process.run(
       runner,
       [wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg],
-      extra_env={ "MOONRUN_JIT_CACHE_DIR": cache },
     ),
   )
   @fs.read_binary(svg)
@@ -161,13 +147,10 @@ async fn main {
       _ => ["wasm"]
     }
     for target in targets {
-      let cache = root + "/cache-" + name + "-" + target
-      let expected = suite(project, target, "moonrun", cache, "official")
-      for mode in ["cold", "warm"] {
-        let summary = suite(project, target, candidate, cache, mode)
-        if summary != expected {
-          fail("Expected " + expected + " but got " + summary)
-        }
+      let expected = suite(project, target, "moonrun", "official")
+      let summary = suite(project, target, candidate, "tiered")
+      if summary != expected {
+        fail("Expected " + expected + " but got " + summary)
       }
     }
     if name == "typst" {
@@ -179,12 +162,9 @@ async fn main {
           extra_env={ "MOON_WORK": "off" },
         ),
       )
-      let cache = root + "/cache-render"
-      let svg = render(cwd, "moonrun", cache, root + "/official.svg")
-      for mode in ["cold", "warm"] {
-        guard render(cwd, candidate, cache, root + "/" + mode + ".svg") == svg else {
-          fail("Typst SVG mismatch (" + mode + ")")
-        }
+      let svg = render(cwd, "moonrun", root + "/official.svg")
+      guard render(cwd, candidate, root + "/tiered.svg") == svg else {
+        fail("Typst SVG mismatch (tiered)")
       }
       println("Typst SVG matched (\{svg.length()} bytes)")
     }
