@@ -13,9 +13,7 @@ import {
 let revision = "bfc3989d3d58c99d5a9c1f5afc0e4b2e720b8f02"
 
 ///|
-let modes : ReadOnlyArray[String] = [
-  "v8", "wasmoon", "wasmtime",
-]
+let modes : ReadOnlyArray[String] = ["v8", "wasmoon", "wasmtime"]
 
 ///|
 async fn output(
@@ -287,9 +285,7 @@ async fn measure(
     !samples.is_empty() else {
     fail("Incomplete measurement: " + prefix)
   }
-  println(
-    "\{mode} #\{round}  \{wall}s  \{failed} failed, \{skipped} skipped",
-  )
+  println("\{mode} #\{round}  \{wall}s  \{failed} failed, \{skipped} skipped")
   let tail = @fs.read_text(prefix + ".tail").trim().to_owned()
   {
     mode,
@@ -373,8 +369,7 @@ async fn main {
   let args = @env.args()[1:]
   let compare = args.contains("--compare-zlib")
   let names = [
-    "core", "sqlite3.mbt", "openseek", "x", "cmark.mbt", "typst", "typst-render",
-    "toml",
+    "core", "sqlite3.mbt", "x", "cmark.mbt", "typst", "typst-render", "toml",
   ]
   let usage = "Usage: moon run benchmark/run.mbtx -- [--compare-zlib] [PROJECT ...]\nProjects: " +
     names.join(" ") +

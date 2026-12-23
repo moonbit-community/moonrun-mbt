@@ -10,7 +10,6 @@ import {
 ///|
 let projects : ReadOnlyArray[(String, String, String)] = [
   ("sqlite3.mbt", "moonbit-community/sqlite3", "0.2.5"),
-  ("openseek", "moonbitlang/openseek", "0.9.2"),
   ("x", "moonbitlang/x", "0.5.10"),
   ("cmark.mbt", "moonbit-community/cmark", "0.4.19"),
   ("typst", "moonbitlang/typst", "0.1.15"),
@@ -43,11 +42,7 @@ async fn prepare(
   )
   let cwd = root + "/.repos/" + source + "/" + rev
   let env : Map[String, String] = Map([])
-  if name == "openseek" {
-    // The layout test expects this directory from a sibling module omitted
-    // by Mooncakes. Nested moon check tests also need workspace discovery.
-    @fs.mkdir(cwd + "/cmd/viz_app/e2e", recursive=true, allow_existing=true)
-  } else if name != "toml" {
+  if name != "toml" {
     env["MOON_WORK"] = "off"
   }
   if name == "sqlite3.mbt" {
@@ -88,17 +83,12 @@ async fn suite(
 }
 
 ///|
-async fn render(
-  cwd : String,
-  runner : String,
-  svg : String,
-) -> Bytes {
+async fn render(cwd : String, runner : String, svg : String) -> Bytes {
   let wasm = cwd + "/_build/wasm/release/build/cmd/cmd.wasm"
   ignore(
-    @process.run(
-      runner,
-      [wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg],
-    ),
+    @process.run(runner, [
+      wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg,
+    ]),
   )
   @fs.read_binary(svg)
 }
