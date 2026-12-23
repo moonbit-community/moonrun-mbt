@@ -1,10 +1,10 @@
 ///|
 /// Per-run signal delivery. Embedding applications retain ownership of OS
 /// signal handlers and can forward a signal to the active guest explicitly.
-pub struct RunControl {
-  priv on_subscriptions : ((Set[Int32]) -> Unit)?
-  priv poll : (() -> Int32?)?
-  priv mut deliver : ((Int32) -> Bool raise)?
+struct RunControl {
+  on_subscriptions : ((Set[Int32]) -> Unit)?
+  poll : (() -> Int32?)?
+  mut deliver : ((Int32) -> Bool raise)?
 }
 
 ///|

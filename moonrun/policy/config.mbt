@@ -1,11 +1,11 @@
 ///|
 /// Construction-time policy. Supplying any policy enables deny-by-default
 /// authorization; environment provisioning is applied independently per run.
-pub struct Policy {
-  priv groups : Array[RuleGroup]
-  priv from_host : Array[String]
-  priv required_from_host : Array[String]
-  priv set : Map[String, String]
+struct Policy {
+  groups : Array[RuleGroup]
+  from_host : Array[String]
+  required_from_host : Array[String]
+  set : Map[String, String]
 }
 
 ///|

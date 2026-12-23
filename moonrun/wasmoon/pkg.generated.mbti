@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/wasmoon"
 
 import {
@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct Context {
-  // private fields
-}
+type Context
 pub fn Context::Context(@state.Runtime, poll? : () -> Unit raise, source_map? : @source_map.SourceMap?) -> Self
 pub fn Context::close(Self) -> Unit
 pub fn Context::execute_validated(Self, @runtime.Linker, ValidatedProgram, Array[(String, Array[(UInt32, UInt32)])]?, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise

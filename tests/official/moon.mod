@@ -4,5 +4,5 @@ preferred_target = "native"
 
 import {
   "moonbit-community/moonrun@0.1.0",
-  "Milky2018/wasm_core@0.25.0",
+  "Milky2018/wasm_core@0.26.0",
 }

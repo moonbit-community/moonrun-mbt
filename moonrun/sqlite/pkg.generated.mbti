@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/sqlite"
 
 import {
@@ -70,9 +70,7 @@ pub fn HostSqlite::statement(Self, Int64) -> Statement raise SqliteError
 pub fn HostSqlite::step(Self, Int64) -> Int32 raise SqliteError
 pub fn HostSqlite::take_job_handle(Self, Job) -> Int64 raise SqliteError
 
-pub struct Job {
-  // private fields
-}
+type Job
 pub fn Job::close(Self) -> Unit
 pub fn Job::discard(Self) -> Self? raise SqliteError
 pub fn Job::outcome(Self) -> Outcome raise SqliteError

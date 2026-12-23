@@ -1,15 +1,15 @@
 ///|
 // Pending configuration is kept until setup succeeds, as in Rust TlsHandle.
 // Native sessions own their TLS state, never the guest transport or memory.
-pub struct Connection {
-  priv roots : Array[Bytes]
-  priv mut session : Session?
-  priv mut error : String?
+struct Connection {
+  roots : Array[Bytes]
+  mut session : Session?
+  mut error : String?
 }
 
 ///|
 #external
-type Session
+priv type Session
 
 ///|
 extern "C" fn Session::new() -> Session = "moonrun_tls_new"

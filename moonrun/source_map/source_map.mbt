@@ -1,7 +1,7 @@
 // Ported from Rust moonrun's source_map.rs at 80b2d6c8 (Apache-2.0).
 
 ///|
-struct Mapping {
+priv struct Mapping {
   address : Int64
   source : Int32
   line : Int32
@@ -9,9 +9,9 @@ struct Mapping {
 
 ///|
 /// Address-oriented source maps emitted by moon_wat2wasm.
-pub struct SourceMap {
-  priv sources : Array[String]
-  priv mappings : Array[Mapping]
+struct SourceMap {
+  sources : Array[String]
+  mappings : Array[Mapping]
 }
 
 ///|

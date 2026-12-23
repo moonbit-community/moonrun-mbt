@@ -13,16 +13,16 @@ priv enum SocketHostRule {
 }
 
 ///|
-pub struct SocketRule {
-  priv host : SocketHostRule
-  priv port : Int32?
+struct SocketRule {
+  host : SocketHostRule
+  port : Int32?
 }
 
 ///|
 /// A DNS result grants access only within the matching rule group.
-pub struct ResolvedConnectRule {
-  priv group : Int32
-  priv rule : SocketRule
+struct ResolvedConnectRule {
+  group : Int32
+  rule : SocketRule
 }
 
 ///|

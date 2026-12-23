@@ -1,22 +1,22 @@
 ///|
 /// Wasmoon-owned values and continuation state for one run.
-pub struct Context {
-  priv runtime : @state.Runtime
-  priv values : Array[HostValue]
-  priv poll : () -> Unit raise
-  priv mut exit_code : Int32?
-  priv mut wasi_scratch : @vm.Memory?
-  priv mut wasi_root : Int32?
-  priv mut wasi_context : @wasi.WasiContext?
-  priv mut ffi_memory : @vm.Memory?
-  priv mut host_exception_tag : Int32?
-  priv filesystem_results : @filesystem.OperationResults
-  priv mut guest_tag : Int32?
-  priv throw_stacks : Map[Int64, String]
-  priv mut no_stack_trace : Bool
-  priv mut trace_module : @jit.JITModule?
-  priv sanitizer_objects : Map[UInt32, (UInt32, String)]
-  priv source_map : @source_map.SourceMap?
+struct Context {
+  runtime : @state.Runtime
+  values : Array[HostValue]
+  poll : () -> Unit raise
+  mut exit_code : Int32?
+  mut wasi_scratch : @vm.Memory?
+  mut wasi_root : Int32?
+  mut wasi_context : @wasi.WasiContext?
+  mut ffi_memory : @vm.Memory?
+  mut host_exception_tag : Int32?
+  filesystem_results : @filesystem.OperationResults
+  mut guest_tag : Int32?
+  throw_stacks : Map[Int64, String]
+  mut no_stack_trace : Bool
+  mut trace_module : @jit.JITModule?
+  sanitizer_objects : Map[UInt32, (UInt32, String)]
+  source_map : @source_map.SourceMap?
 }
 
 ///|

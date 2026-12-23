@@ -43,10 +43,10 @@ fn CreateMode::to_int(self : CreateMode) -> Int32 = "%identity"
 fn SyncMode::to_int(self : SyncMode) -> Int32 = "%identity"
 
 ///|
-pub struct File {
-  priv descriptor : Fd
-  priv lock : FileLock
-  priv mut closed : Bool
+struct File {
+  descriptor : Fd
+  lock : FileLock
+  mut closed : Bool
 }
 
 ///|

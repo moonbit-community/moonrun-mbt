@@ -1,10 +1,10 @@
 ///|
 /// A validated module. Each run creates fresh guest and host state.
-pub struct Module {
-  priv input : @wasmoon.ValidatedProgram
-  priv name : String
-  priv executable : String?
-  priv source_map : @source_map.SourceMap?
+struct Module {
+  input : @wasmoon.ValidatedProgram
+  name : String
+  executable : String?
+  source_map : @source_map.SourceMap?
 }
 
 ///|

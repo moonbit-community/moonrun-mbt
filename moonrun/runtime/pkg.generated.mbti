@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/runtime"
 
 import {
@@ -12,16 +12,12 @@ import {
 // Errors
 
 // Types and methods
-pub struct Module {
-  // private fields
-}
+type Module
 pub fn Module::from_bytes(Bytes, name? : String) -> Self raise
 pub fn Module::load_file(String) -> Self raise
 pub fn Module::run(Self, args? : Array[String], env? : Map[String, String], cwd? : String, stdin? : () -> Bytes, stdout? : (Bytes) -> Unit, stderr? : (Bytes) -> Unit, test_args? : String, control? : RunControl, policy? : @policy.Policy, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
 
-pub struct RunControl {
-  // private fields
-}
+type RunControl
 pub fn RunControl::RunControl(poll? : () -> Int32?, on_subscriptions? : (@set.Set[Int32]) -> Unit) -> Self
 pub fn RunControl::send_signal(Self, Int32) -> Bool raise
 

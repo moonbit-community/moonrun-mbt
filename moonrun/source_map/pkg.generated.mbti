@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/source_map"
 
 // Values
@@ -7,11 +7,7 @@ pub fn format_frame(String, Int64?, SourceMap?) -> String
 // Errors
 
 // Types and methods
-type Mapping
-
-pub struct SourceMap {
-  // private fields
-}
+type SourceMap
 pub fn SourceMap::load(String, Bytes) -> Self?
 pub fn SourceMap::parse(String) -> Self?
 pub fn SourceMap::position(Self, Int64) -> SourcePosition?

@@ -1,8 +1,8 @@
 ///|
-pub struct HostNetwork {
-  priv policy : @policy.Policy?
-  priv resolved_connect : Array[@policy.ResolvedConnectRule]
-  priv stdio : @stdio.Stdio
+struct HostNetwork {
+  policy : @policy.Policy?
+  resolved_connect : Array[@policy.ResolvedConnectRule]
+  stdio : @stdio.Stdio
 }
 
 ///|

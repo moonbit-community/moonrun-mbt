@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/async_sys"
 
 import {
@@ -375,9 +375,7 @@ pub fn EventBus::close(Self) -> Unit
 pub fn EventBus::new() -> Self raise
 pub fn EventBus::wait(Self, Int32) -> Int32
 
-pub struct File {
-  // private fields
-}
+type File
 pub fn File::adopt(Int32) -> Self
 pub fn File::close(Self) -> Unit
 pub fn File::fd(Self) -> Int32

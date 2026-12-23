@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "moonbit-community/moonrun/policy"
 
 import {
@@ -19,9 +19,7 @@ pub fn policy_path(String, Bool) -> String?
 // Errors
 
 // Types and methods
-pub struct Policy {
-  // private fields
-}
+type Policy
 pub fn Policy::allows_lookup(Self, String) -> Bool
 pub fn Policy::allows_path(Self, String, read~ : Bool, write~ : Bool) -> Bool
 pub fn Policy::allows_process(Self, String, Array[String]) -> Bool
@@ -34,13 +32,9 @@ pub fn Policy::intersect(Self, Self) -> Self
 pub fn Policy::load_file(String, source_dir? : String) -> Self raise
 pub fn Policy::resolved_connect_rules(Self, String, @async_sys.Addr) -> Array[ResolvedConnectRule]
 
-pub struct ResolvedConnectRule {
-  // private fields
-}
+type ResolvedConnectRule
 
-pub struct SocketRule {
-  // private fields
-}
+type SocketRule
 pub fn SocketRule::matches(Self, @async_sys.Addr, Int32) -> Bool
 
 // Type aliases

@@ -24,12 +24,12 @@ pub struct Outcome {
 }
 
 ///|
-pub struct Job {
-  priv mut input : Input?
-  priv database : Database?
-  priv statement : Statement?
-  priv mut closed : Bool
-  priv mut result : Outcome?
+struct Job {
+  mut input : Input?
+  database : Database?
+  statement : Statement?
+  mut closed : Bool
+  mut result : Outcome?
 }
 
 ///|
