@@ -46,8 +46,7 @@ fn Context::worker_import(
         raise @vm.TypeMismatch
       }
       if name == "thread_pool/free_worker" {
-        host.workers.remove(i64(args[0]))
-        worker.detach()
+        host.free_worker(i64(args[0]))
       } else {
         guard worker.done else { raise @vm.TypeMismatch }
       }

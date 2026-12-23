@@ -44,6 +44,8 @@ pub(all) struct AsyncHost {
   mut termination_signal : Int32?
   mut current_bus : Int64?
   mut async_errno : Int32
+  mut active_workers : Int32
+  mut pending_io : Int32
 }
 pub fn AsyncHost::AsyncHost(@handles.Handles, @stdio.Stdio) -> Self
 pub fn AsyncHost::addrinfo_result(Self, Int64) -> Int64 raise @async_sys.HostError
@@ -51,6 +53,8 @@ pub fn AsyncHost::close(Self) -> Unit
 pub fn AsyncHost::deliver_signal(Self, Int32) -> Bool raise @async_sys.HostError
 pub fn AsyncHost::destroy_thread_pool(Self) -> Unit
 pub fn AsyncHost::fetch_completion(Self, Int32) -> Array[Int32] raise
+pub fn AsyncHost::free_io_result(Self, Int64) -> Unit
+pub fn AsyncHost::free_worker(Self, Int64) -> Unit
 pub fn AsyncHost::initialize_thread_pool(Self, Int64) -> Int64 raise @async_sys.HostError
 pub fn AsyncHost::new_job(Self, () -> @resource.Task raise, cleanup? : () -> Unit, sqlite? : @sqlite.Job) -> Int64
 pub fn AsyncHost::new_spawn_job(Self, @process.HostProcess, @process.SpawnOptions) -> Int64

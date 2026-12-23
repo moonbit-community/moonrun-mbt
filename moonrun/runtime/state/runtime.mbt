@@ -51,6 +51,9 @@ pub fn Runtime::Runtime(
 
 ///|
 pub fn Runtime::close(self : Runtime) -> Unit {
+  self.stdio.flush_stdout() catch {
+    _ => ()
+  }
   self.sqlite.release_entered_mutexes()
   self.async_host.close()
   self.process.close()

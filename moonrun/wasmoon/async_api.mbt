@@ -103,30 +103,30 @@ fn async_import_spec(name : String) -> (AsyncImport, @wasm.FuncType)? {
 }
 
 ///|
-fn Context::async_import(
+fn Context::bind_async_import(
   self : Context,
-  caller : @vm.Caller,
   name : String,
-  args : Array[@wasm.Value],
   family : AsyncImport,
-) -> Array[@wasm.Value] raise {
+) -> (@vm.Caller, Array[@wasm.Value]) -> Array[@wasm.Value] raise {
   match family {
-    Worker => self.worker_import(caller, name, args)
-    EventBus => self.event_bus_import(name, args)
-    Io => self.pipe_import(caller, name, args)
-    TemporaryPath => self.temporary_path_import(caller, name, args)
-    Buffer => self.buffer_import(caller, name, args)
-    Legacy => self.legacy_async_import(caller, name, args)
-    Watcher => self.watcher_import(caller, name, args)
-    Process => self.process_import(caller, name, args)
-    IoResult => self.io_result_import(caller, name, args)
-    File => self.file_job_import(caller, name, args)
-    Directory => self.directory_import(name, args)
-    Address => self.socket_address_import(caller, name, args)
-    Socket => self.windows_socket_import(caller, name, args)
-    Dns => self.dns_import(caller, name, args)
-    SocketOption => self.socket_option_import(caller, name, args)
-    Tls => self.tls_import(caller, name, args)
-    Common => self.common_async_import(caller, name, args)
+    Worker => (caller, args) => self.worker_import(caller, name, args)
+    EventBus => (_, args) => self.event_bus_import(name, args)
+    Io => (caller, args) => self.pipe_import(caller, name, args)
+    TemporaryPath =>
+      (caller, args) => self.temporary_path_import(caller, name, args)
+    Buffer => (caller, args) => self.buffer_import(caller, name, args)
+    Legacy => (caller, args) => self.legacy_async_import(caller, name, args)
+    Watcher => (caller, args) => self.watcher_import(caller, name, args)
+    Process => (caller, args) => self.process_import(caller, name, args)
+    IoResult => (caller, args) => self.io_result_import(caller, name, args)
+    File => (caller, args) => self.file_job_import(caller, name, args)
+    Directory => (_, args) => self.directory_import(name, args)
+    Address => (caller, args) => self.socket_address_import(caller, name, args)
+    Socket => (caller, args) => self.windows_socket_import(caller, name, args)
+    Dns => (caller, args) => self.dns_import(caller, name, args)
+    SocketOption =>
+      (caller, args) => self.socket_option_import(caller, name, args)
+    Tls => (caller, args) => self.tls_import(caller, name, args)
+    Common => (caller, args) => self.common_async_import(caller, name, args)
   }
 }

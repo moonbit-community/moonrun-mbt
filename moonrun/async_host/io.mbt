@@ -41,6 +41,19 @@ pub fn AsyncHost::start_io(
       handle,
     ),
   )
+  self.pending_io += 1
   self.async_errno = 997
   -1
+}
+
+///|
+pub fn AsyncHost::free_io_result(self : AsyncHost, handle : Int64) -> Unit {
+  if self.io_results.get(handle) is Some(io) {
+    if io.task is Some(task) {
+      task.close()
+      io.task = None
+      self.pending_io -= 1
+    }
+    self.io_results.remove(handle)
+  }
 }

@@ -14,6 +14,7 @@ pub fn HostProcess::spawn_child(
     !policy.allows_process(spawn.command, spawn.args) {
     self.stdio.deny("process spawn")
   }
+  self.stdio.flush_stdout()
   let inherited = self.policy.filter(_ => {
     @policy.invokes_policy_recipient(spawn.command)
   })

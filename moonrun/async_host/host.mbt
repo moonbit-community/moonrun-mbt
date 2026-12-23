@@ -21,6 +21,8 @@ pub(all) struct AsyncHost {
   mut termination_signal : Int32?
   mut current_bus : Int64?
   mut async_errno : Int32
+  mut active_workers : Int32
+  mut pending_io : Int32
 }
 
 ///|
@@ -50,6 +52,8 @@ pub fn AsyncHost::AsyncHost(
     termination_signal: None,
     current_bus: None,
     async_errno: 0,
+    active_workers: 0,
+    pending_io: 0,
   }
 }
 
@@ -87,6 +91,8 @@ pub fn AsyncHost::close(self : AsyncHost) -> Unit {
   self.jobs.clear()
   self.workers.clear()
   self.io_results.clear()
+  self.active_workers = 0
+  self.pending_io = 0
   self.address_info.clear()
   for _, fd in self.fds {
     fd.release()

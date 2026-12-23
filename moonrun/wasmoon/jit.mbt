@@ -13,6 +13,11 @@ pub fn ValidatedProgram::parse(bytes : Bytes) -> ValidatedProgram raise {
 }
 
 ///|
+pub fn ValidatedProgram::declares_gc_objects(self : ValidatedProgram) -> Bool {
+  self.validated.declares_gc_objects()
+}
+
+///|
 fn Context::format_trap(
   self : Context,
   error : Error,

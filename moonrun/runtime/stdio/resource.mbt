@@ -57,6 +57,9 @@ pub fn Stdio::prepare_read(
     if self.stdin is Some(_) || self.input_offset < self.input.length() {
       return @resource.Task::ready(self.read_fd(fd, length, position, flags~))
     }
+    self.flush_stdout() catch {
+      _ => ()
+    }
   }
   fd.prepare_read(length, position, flags~)
 }
@@ -73,6 +76,7 @@ pub fn Stdio::prepare_write(
     guard id == 1 || id == 2 else {
       raise @sys.OSError(@sys.bad_fd_errno, context="standard output direction")
     }
+    self.flush_stdout()
     let callback = if id == 2 { self.stderr } else { self.stdout }
     if callback is Some(write) {
       return @resource.Task(@sys.sleep_job(0), publish=() => {

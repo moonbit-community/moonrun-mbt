@@ -165,41 +165,54 @@ pub fn AsyncHost::start_worker(
       worker.task = Some(task)
     }
   }
+  let was_active = worker.task is Some(_) && !worker.done
   job.work = Some(work)
   worker.job = Some(job)
   worker.done = false
+  if !was_active {
+    self.active_workers += 1
+  }
   job.running = true
 }
 
 ///|
 pub fn AsyncHost::refresh(self : AsyncHost) -> Unit raise {
-  for _, io in self.io_results {
-    if io.result is None &&
-      io.task is Some(task) &&
-      task.poll() &&
-      io.work is Some(work) {
-      io.result = Some(work.publish())
-      task.close()
-      io.task = None
-      work.close()
-      io.work = None
-      if io.resource is Some(fd) {
-        fd.release()
-        io.resource = None
+  if self.pending_io == 0 && self.active_workers == 0 {
+    return
+  }
+  if self.pending_io > 0 {
+    for _, io in self.io_results {
+      if io.result is None &&
+        io.task is Some(task) &&
+        task.poll() &&
+        io.work is Some(work) {
+        io.result = Some(work.publish())
+        task.close()
+        io.task = None
+        self.pending_io -= 1
+        work.close()
+        io.work = None
+        if io.resource is Some(fd) {
+          fd.release()
+          io.resource = None
+        }
       }
     }
   }
-  for _, worker in self.workers {
-    if !worker.done &&
-      worker.task is Some(task) &&
-      task.poll() &&
-      worker.job is Some(job) {
-      guard job.work is Some(work) else { raise @sys.Invalid }
-      job.result = Some(work.publish())
-      job.running = false
-      worker.done = true
-      if job.detached {
-        job.dispose()
+  if self.active_workers > 0 {
+    for _, worker in self.workers {
+      if !worker.done &&
+        worker.task is Some(task) &&
+        task.poll() &&
+        worker.job is Some(job) {
+        guard job.work is Some(work) else { raise @sys.Invalid }
+        job.result = Some(work.publish())
+        job.running = false
+        worker.done = true
+        self.active_workers -= 1
+        if job.detached {
+          job.dispose()
+        }
       }
     }
   }
@@ -240,6 +253,9 @@ pub fn AsyncHost::initialize_thread_pool(
 ///|
 pub fn AsyncHost::destroy_thread_pool(self : AsyncHost) -> Unit {
   for _, worker in self.workers {
+    if worker.task is Some(_) && !worker.done {
+      self.active_workers -= 1
+    }
     worker.close()
   }
   if self.pool is Some(pool) {
@@ -247,6 +263,17 @@ pub fn AsyncHost::destroy_thread_pool(self : AsyncHost) -> Unit {
   }
   self.pool = None
   self.notify_signal_subscriptions()
+}
+
+///|
+pub fn AsyncHost::free_worker(self : AsyncHost, handle : Int64) -> Unit {
+  if self.workers.get(handle) is Some(worker) {
+    self.workers.remove(handle)
+    if worker.task is Some(_) && !worker.done {
+      self.active_workers -= 1
+    }
+    worker.detach()
+  }
 }
 
 ///|
@@ -265,7 +292,7 @@ pub fn AsyncHost::spawn_worker(
   let worker : Worker = {
     task: None,
     job: None,
-    done: false,
+    done: true,
     completion,
     detached: false,
   }

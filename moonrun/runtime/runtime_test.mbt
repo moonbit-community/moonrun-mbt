@@ -684,3 +684,65 @@ test "Unix pipe endpoint modes preserve nonblocking and blocking operations" {
     }
   }
 }
+
+///|
+test "write_char encodes multi-byte UTF-8 scalars and respects flush" {
+  let program = compile(
+    (
+      #|(module
+      #| (import "__moonbit_io_unstable" "write_char" (func $write (param i32 i32)))
+      #| (import "__moonbit_io_unstable" "flush" (func $flush (param i32)))
+      #| (import "spectest" "print_char" (func $print (param i32)))
+      #| (func (export "_start")
+      #|   i32.const 1 i32.const 0x41 call $write
+      #|   i32.const 1 i32.const 0xE9 call $write
+      #|   i32.const 1 i32.const 0x4E2D call $write
+      #|   i32.const 1 i32.const 0x1F680 call $write
+      #|   i32.const 1 call $flush
+      #|   i32.const 0xD83D call $print
+      #|   i32.const 0xDE00 call $print
+      #|   i32.const 2 i32.const 0x21 call $write))
+    ),
+  )
+  let out = []
+  let err = []
+  assert_eq(
+    program.run(stdout=bytes => out.push(bytes), stderr=bytes => err.push(bytes)),
+    Completed,
+  )
+  assert_eq(
+    @utf8.decode(out.fold(init=b"", (all, bytes) => all + bytes)),
+    "Aé中🚀😀",
+  )
+  assert_eq(@utf8.decode(err.fold(init=b"", (all, bytes) => all + bytes)), "!")
+}
+
+///|
+test "loaded module retains source map across runs with or without stack traces" {
+  let directory = @sys.tmpdir(prefix="moonrun-source-map-")
+  defer @sys.rmdir(directory, recursive=true) |> ignore
+  let wasm_path = directory + "/trap.wasm"
+  let source =
+    #|(module
+    #| (func $boom unreachable)
+    #| (func (export "_start") (param) call $boom))
+  let bytes = Bytes::from_array(
+    @encoder.encode(@wat.parse(source)).map(value => value.to_byte()),
+  )
+  @sys.write_file(wasm_path, bytes)
+  @sys.write_file(
+    wasm_path + ".map",
+    b"{\"sources\":[\"main.mbt\"],\"mappings\":\"AAAA\"}",
+  )
+  let module_ = @runtime.Module::load_file(wasm_path)
+  @sys.remove(wasm_path + ".map")
+  guard module_.run(no_stack_trace=true) is Trapped(short_message) else {
+    fail("expected trap")
+  }
+  assert_true(!short_message.contains("main.mbt"))
+  assert_true(!short_message.contains("\n    at "))
+  guard module_.run(no_stack_trace=false) is Trapped(traced_message) else {
+    fail("expected trap")
+  }
+  assert_true(traced_message.contains("main.mbt:1"))
+}
