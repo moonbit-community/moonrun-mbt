@@ -84,12 +84,13 @@ async fn suite(
 
 ///|
 async fn render(cwd : String, runner : String, svg : String) -> Bytes {
-  let wasm = cwd + "/_build/wasm/release/build/cmd/cmd.wasm"
-  ignore(
-    @process.run(runner, [
-      wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg,
-    ]),
-  )
+  let wasm = cwd + "/_build/wasm/debug/build/cmd/cmd.wasm"
+  let status = @process.run(runner, [
+    wasm, "--", "compile", "--ignore-system-fonts", "tests/sample.typ", svg,
+  ])
+  guard status.exit_code == 0 else {
+    fail("\{runner} failed to render Typst sample")
+  }
   @fs.read_binary(svg)
 }
 
@@ -144,14 +145,13 @@ async fn main {
       }
     }
     if name == "typst" {
-      ignore(
-        @process.run(
-          "moon",
-          ["build", "cmd", "--target", "wasm", "--release"],
-          cwd~,
-          extra_env={ "MOON_WORK": "off" },
-        ),
+      let status = @process.run(
+        "moon",
+        ["build", "cmd", "--target", "wasm"],
+        cwd~,
+        extra_env={ "MOON_WORK": "off" },
       )
+      guard status.exit_code == 0 else { fail("Failed to build typst cmd") }
       let svg = render(cwd, "moonrun", root + "/official.svg")
       guard render(cwd, candidate, root + "/tiered.svg") == svg else {
         fail("Typst SVG mismatch (tiered)")

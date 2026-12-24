@@ -3,7 +3,12 @@ fn Stdio::read_byte(self : Stdio) -> Int32 raise {
   if self.input_offset >= self.input.length() {
     self.input = match self.stdin {
       Some(read) => read()
-      None => @sys.stdin.read_some(max_len=4096).unwrap_or(b"")
+      None => {
+        self.flush_stdout() catch {
+          _ => ()
+        }
+        @sys.stdin.read_some(max_len=4096).unwrap_or(b"")
+      }
     }
     self.input_offset = 0
   }
@@ -58,7 +63,12 @@ pub fn Stdio::read_all(self : Stdio) -> Bytes raise {
         }
         chunks.push(chunk)
       }
-    None => chunks.push(@sys.stdin.read_all())
+    None => {
+      self.flush_stdout() catch {
+        _ => ()
+      }
+      chunks.push(@sys.stdin.read_all())
+    }
   }
   let length = chunks.fold(init=0, (length, chunk) => length + chunk.length())
   let buffer = FixedArray::make(length, b'\x00')

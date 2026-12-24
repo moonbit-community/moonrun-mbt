@@ -583,6 +583,23 @@ static int32_t owned_console_io_worker(void *pointer, int32_t *error) {
   return -1;
 }
 
+MOONBIT_FFI_EXPORT int32_t moonrun_write_stream_sync(HANDLE fd, const unsigned char *buffer,
+    int32_t offset, int32_t length, int32_t *error) {
+  *error = 0;
+  int32_t sent = 0;
+  while (sent < length) {
+    struct write_job input = {fd, (char *)buffer, offset + sent, length - sent, -1};
+    int32_t count = write_job_worker(&input, error);
+    if (count < 0) return -1;
+    if (count == 0) {
+      *error = GetLastError();
+      return -1;
+    }
+    sent += count;
+  }
+  return sent;
+}
+
 MOONBIT_FFI_EXPORT void *moonrun_operation_io(HANDLE fd, unsigned char *data, int length,
     int reading, int socket, int flags, int64_t position, int console) {
   struct owned_io_job *job = moonrun_native_make_job(sizeof(*job), free_owned_io_job,

@@ -195,7 +195,7 @@ fn Context::io_result_import(
     "io/io_result_get_event/windows" => [I32(io.operation.event())]
     "io/free_io_result/windows" => {
       guard !io.pending else { raise @vm.TypeMismatch }
-      host.io_results.remove(handle)
+      host.free_io_result(handle)
       []
     }
     "io/cancel_io_result/windows" | "io/io_result_get_status/windows" => {

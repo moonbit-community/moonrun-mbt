@@ -2,8 +2,10 @@
 fn Context::register(
   self : Context,
   linker : @vm.Linker,
-  code : @wasm.Module,
+  validated : @validator.ValidatedModule,
 ) -> @vm.Imports raise {
+  let module_imports = validated.imports()
+  let module_types = validated.types()
   let store = linker.get_store()
   let host_exception_tag = store.alloc_tag({ params: [ExternRef], results: [], })
   self.host_exception_tag = Some(host_exception_tag)
@@ -29,7 +31,7 @@ fn Context::register(
       func_type={ params: [], results: [], },
     ),
   )
-  if code.imports.any(entry => entry.mod_name == "wasi_snapshot_preview1") {
+  if module_imports.any(entry => entry.mod_name == "wasi_snapshot_preview1") {
     let builder = @wasi.WasiContextBuilder()
       .args(self.runtime.args)
       .inherit_stdio()
@@ -61,7 +63,7 @@ fn Context::register(
     @wasi.register_wasi(linker, context)
   }
   let registered : Set[(String, String)] = Set([])
-  for entry in code.imports {
+  for entry in module_imports {
     let module_name = entry.mod_name
     let name = entry.name
     if module_name == "exception" ||
@@ -86,11 +88,11 @@ fn Context::register(
         linker.add_memory(module_name, name, memory)
       }
       (_, _, Func(type_index)) => {
-        guard code.types[type_index].composite is Func(actual) else {
+        guard module_types[type_index].composite is Func(actual) else {
           raise @vm.TypeMismatch
         }
         let compatible = if module_name == "wasm:js-string" {
-          js_string_signature(name, code, actual)
+          js_string_signature(name, module_types, actual)
         } else if module_name == "ffi-bytes" {
           ffi_bytes_signature(name, actual)
         } else if import_signature(module_name, name) is Some(expected) {
@@ -110,70 +112,73 @@ fn Context::register(
             "incompatible entry type for \{module_name}.\{name}",
           )
         }
-        // Resolve the async family once; guest calls do not rebuild signatures.
+        // Resolve the concrete host import implementation once at link time.
         let family = if module_name == "moonbitlang/async" {
           async_import_spec(name).map(spec => spec.0)
         } else {
           None
         }
-        let address = store.alloc_throwing_host_func_with_caller(
-          (caller, args) => {
-            // Polling, cancellation and termination stay outside guest catches.
-            self.progress()
-            try {
-              match family {
-                Some(family) => self.async_import(caller, name, args, family)
-                None => {
-                  let values = self.dispatch_impl(
-                    caller, module_name, name, args,
-                  )
-                  if actual.results.is_empty() {
-                    []
-                  } else {
-                    values
+        let handler = match family {
+          Some(family) => self.bind_async_import(name, family)
+          None => self.bind_import(module_name, name, actual)
+        }
+        let address = if module_name == "wasm:js-string" {
+          store.alloc_host_func_with_caller(
+            (caller, args) => {
+              try {
+                self.progress()
+                handler(caller, args)
+              } catch {
+                error => raise import_error(error)
+              }
+            },
+            func_type=actual,
+          )
+        } else {
+          store.alloc_throwing_host_func_with_caller(
+            (caller, args) => {
+              // Polling, cancellation and termination stay outside guest catches.
+              self.progress()
+              handler(caller, args) catch {
+                error => {
+                  let error = match (family, import_error(error)) {
+                    (Some(_), @vm.OutOfBoundsMemoryAccess) =>
+                      @vm.AsyncHostError("\{module_name}.\{name} failed: Fault")
+                    (Some(Buffer), @vm.TypeMismatch) =>
+                      @vm.AsyncHostError("\{module_name}.\{name} failed: Badf")
+                    (_, error) => error
                   }
+                  // ABI validation and operation errors throw like the Rust
+                  // runner's host bindings. Engine resource failures and
+                  // process exit are not converted to exceptions.
+                  guard error
+                    is (@vm.TypeMismatch
+                    | @vm.OutOfBoundsMemoryAccess
+                    | @vm.OutOfBoundsArrayAccess
+                    | @vm.LinkErrorDetail(_)
+                    | @vm.AsyncHostError(_)) else {
+                    raise error
+                  }
+                  let payload = store.root_raw_value(self.put(HostError(error)))
+                  defer payload.close()
+                  let exception = store.guest_exception(host_exception_tag, [
+                    payload,
+                  ])
+                  defer exception.close()
+                  exception.throw_into_guest()
                 }
               }
-            } catch {
-              error => {
-                let error = match (family, import_error(error)) {
-                  (Some(_), @vm.OutOfBoundsMemoryAccess) =>
-                    @vm.AsyncHostError("\{module_name}.\{name} failed: Fault")
-                  (Some(Buffer), @vm.TypeMismatch) =>
-                    @vm.AsyncHostError("\{module_name}.\{name} failed: Badf")
-                  (_, error) => error
-                }
-                // JS string builtins trap; ABI validation and operation errors
-                // throw like the Rust runner's host bindings. Engine resource
-                // failures and process exit are not converted to exceptions.
-                guard module_name != "wasm:js-string" &&
-                  error
-                  is (@vm.TypeMismatch
-                  | @vm.OutOfBoundsMemoryAccess
-                  | @vm.OutOfBoundsArrayAccess
-                  | @vm.LinkErrorDetail(_)
-                  | @vm.AsyncHostError(_)) else {
-                  raise error
-                }
-                let payload = store.root_raw_value(self.put(HostError(error)))
-                defer payload.close()
-                let exception = store.guest_exception(host_exception_tag, [
-                  payload,
-                ])
-                defer exception.close()
-                exception.throw_into_guest()
-              }
-            }
-          },
-          func_type=actual,
-        )
+            },
+            func_type=actual,
+          )
+        }
         imports.add_func(module_name, name, address)
       }
       _ => raise @vm.UnknownImport(module_name, name)
     }
   }
   let registered_imports = linker.build_imports()
-  for entry in code.imports {
+  for entry in module_imports {
     let value = if entry.mod_name == "wasi_snapshot_preview1" &&
       (entry.name == "fd_read" || entry.name == "fd_write") &&
       self.wasi_context is Some(context) {
@@ -386,108 +391,134 @@ fn import_signature(module_name : String, name : String) -> @wasm.FuncType? {
 }
 
 ///|
-fn Context::dispatch_impl(
+fn Context::bind_import(
   self : Context,
-  caller : @vm.Caller,
   module_name : String,
   name : String,
-  args : Array[@wasm.Value],
-) -> Array[@wasm.Value] raise {
+  actual : @wasm.FuncType,
+) -> ((@vm.Caller, Array[@wasm.Value]) -> Array[@wasm.Value] raise) raise {
+  let drop_results = actual.results.is_empty()
   match (module_name, name) {
     ("moonbitlang/sqlite", _) =>
-      self.sqlite_import(caller, name, args) catch {
-        @sqlite.InvalidHandle =>
-          raise @vm.LinkErrorDetail(
-            "moonbitlang/sqlite.\{name} failed: InvalidHandle",
-          )
-        @sqlite.Fault | @vm.TypeMismatch | @vm.OutOfBoundsMemoryAccess =>
-          raise @vm.LinkErrorDetail("moonbitlang/sqlite.\{name} failed: Fault")
-        @sqlite.Overflow =>
-          raise @vm.LinkErrorDetail(
-            "moonbitlang/sqlite.\{name} failed: Overflow",
-          )
-        error => raise error
+      (caller, args) => {
+        self.sqlite_import(caller, name, args) catch {
+          @sqlite.InvalidHandle =>
+            raise @vm.LinkErrorDetail(
+              "moonbitlang/sqlite.\{name} failed: InvalidHandle",
+            )
+          @sqlite.Fault | @vm.TypeMismatch | @vm.OutOfBoundsMemoryAccess =>
+            raise @vm.LinkErrorDetail(
+              "moonbitlang/sqlite.\{name} failed: Fault",
+            )
+          @sqlite.Overflow =>
+            raise @vm.LinkErrorDetail(
+              "moonbitlang/sqlite.\{name} failed: Overflow",
+            )
+          error => raise error
+        }
       }
     ("moonbitlang/core", "env/current_exe" | "env/current_exe_dir") => {
-      guard self.runtime.executable is Some(path) else {
-        self.runtime.async_host.async_errno = if @sys.platform is Windows {
-          87
-        } else {
-          22
+      let is_dir = name == "env/current_exe_dir"
+      (_, _) => {
+        guard self.runtime.executable is Some(path) else {
+          self.runtime.async_host.async_errno = if @sys.platform is Windows {
+            87
+          } else {
+            22
+          }
+          return [I64(self.runtime.handles.null_handle)]
         }
-        return [I64(self.runtime.handles.null_handle)]
+        let path = if is_dir {
+          @path.Path(path).dirname().to_string()
+        } else {
+          path
+        }
+        let bytes = @sys.native_bytes(path + "\u0000")
+        let handle = self.runtime.handles.allocate()
+        self.runtime.async_host.buffers[handle] = bytes.to_fixedarray()
+        [I64(handle)]
       }
-      let path = if name == "env/current_exe_dir" {
-        @path.Path(path).dirname().to_string()
-      } else {
-        path
-      }
-      let bytes = @sys.native_bytes(path + "\u0000")
-      let handle = self.runtime.handles.allocate()
-      self.runtime.async_host.buffers[handle] = bytes.to_fixedarray()
-      [I64(handle)]
     }
     ("moonbitlang/core", name) if name.has_prefix("env/") =>
-      self.core_environment(caller, name, args)
-    ("moonbitlang/core", name) => self.windows_time(caller, name, args)
-    ("moonbit:ffi/memory-sanitizer", _) => self.memory_sanitizer(name, args)
-    ("spectest", "print_char") | ("moonbit", "string_to_js_string") => {
-      let unit = i32(args[0])
-      self.runtime.stdio.print_unit(unit)
-      []
-    }
-    ("console", "log") => {
-      let bytes = @utf8.encode(self.text(args[0]) + "\n")
-      self.runtime.stdio.output(1, bytes)
-      []
-    }
-    ("__moonbit_sys_unstable", "exit") => {
-      let code = i32(args[0])
-      self.exit_code = Some(code)
-      raise @vm.HostExit(code)
-    }
-    ("__moonbit_sys_unstable", "is_windows") =>
-      [I32(if @path.sep == '\\' { 1 } else { 0 })]
-    ("__moonbit_io_unstable", "write_char") => {
-      let code = i32(args[1])
-      guard code >= 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) else {
-        raise @vm.TypeMismatch
+      (caller, args) => self.core_environment(caller, name, args)
+    ("moonbitlang/core", name) =>
+      (caller, args) => self.windows_time(caller, name, args)
+    ("moonbit:ffi/memory-sanitizer", _) =>
+      (_, args) => self.memory_sanitizer(name, args)
+    ("spectest", "print_char") | ("moonbit", "string_to_js_string") =>
+      (_, args) => {
+        self.runtime.stdio.print_unit(i32(args[0]))
+        []
       }
-      let fd = i32(args[0])
-      let bytes = @utf8.encode(code.unsafe_to_char().to_string())
-      if fd == 1 || fd == 2 {
-        self.runtime.stdio.output(fd, bytes)
+    ("console", "log") =>
+      (_, args) => {
+        let bytes = @utf8.encode(self.text(args[0]) + "\n")
+        self.runtime.stdio.output(1, bytes)
+        []
       }
-      []
+    ("__moonbit_sys_unstable", "exit") =>
+      (_, args) => {
+        let code = i32(args[0])
+        self.exit_code = Some(code)
+        raise @vm.HostExit(code)
+      }
+    ("__moonbit_sys_unstable", "is_windows") => {
+      let is_win = if @path.sep == '\\' { 1 } else { 0 }
+      (_, _) => [I32(is_win)]
     }
-    ("__moonbit_io_unstable", "flush") => []
+    ("__moonbit_io_unstable", "write_char") =>
+      (_, args) => {
+        let code = i32(args[1])
+        guard code >= 0 &&
+          code <= 0x10FFFF &&
+          !(code >= 0xD800 && code <= 0xDFFF) else {
+          raise @vm.TypeMismatch
+        }
+        let fd = i32(args[0])
+        if fd == 1 || fd == 2 {
+          self.runtime.stdio.write_char(fd, code)
+        }
+        []
+      }
+    ("__moonbit_io_unstable", "flush") =>
+      (_, args) => {
+        if i32(args[0]) == 1 {
+          self.runtime.stdio.flush_stdout()
+        }
+        []
+      }
     ("__moonbit_io_unstable", "read_char") | ("spectest", "read_char") =>
-      [
-        I32(
-          self.runtime.stdio.read_char() catch {
-            @sys.OSError(_, ..) => -1
-            error => raise error
-          },
-        ),
-      ]
+      (_, _) => {
+        [
+          I32(
+            self.runtime.stdio.read_char() catch {
+              @sys.OSError(_, ..) => -1
+              error => raise error
+            },
+          ),
+        ]
+      }
     ("__moonbit_io_unstable", "read_bytes_from_stdin") =>
-      [self.put(Bytes(self.runtime.stdio.read_all().to_fixedarray()))]
+      (_, _) => [self.put(Bytes(self.runtime.stdio.read_all().to_fixedarray()))]
     ("__moonbit_time_unstable", "now") =>
-      [I64(@env.now().reinterpret_as_int64())]
+      (_, _) => [I64(@env.now().reinterpret_as_int64())]
     ("__moonbit_time_unstable", "instant_now") =>
-      [self.put(Instant(@wasi.native_clock_gettime_monotonic()))]
-    ("__moonbit_time_unstable", "instant_elapsed_as_secs_f64") => {
-      guard self.get(args[0]) is Instant(start) else { raise @vm.TypeMismatch }
-      [
-        F64(
-          (@wasi.native_clock_gettime_monotonic() - start).to_double() /
-          1000000000.0,
-        ),
-      ]
-    }
-    ("ffi-bytes", _) => self.ffi_bytes(name, args)
-    ("wasm:js-string", _) => self.js_string(caller, name, args)
-    ("__moonbit_fs_unstable", _) => self.filesystem(name, args)
+      (_, _) => [self.put(Instant(@wasi.native_clock_gettime_monotonic()))]
+    ("__moonbit_time_unstable", "instant_elapsed_as_secs_f64") =>
+      (_, args) => {
+        guard self.get(args[0]) is Instant(start) else {
+          raise @vm.TypeMismatch
+        }
+        [
+          F64(
+            (@wasi.native_clock_gettime_monotonic() - start).to_double() /
+            1000000000.0,
+          ),
+        ]
+      }
+    ("ffi-bytes", _) => self.bind_ffi_bytes(name, drop_results)
+    ("wasm:js-string", _) => self.bind_js_string(name)
+    ("__moonbit_fs_unstable", _) => (_, args) => self.filesystem(name, args)
     _ => raise @vm.UnknownImport(module_name, name)
   }
 }

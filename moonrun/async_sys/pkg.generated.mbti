@@ -453,6 +453,7 @@ pub fn StandardStream::fd(Self) -> Int32
 pub fn StandardStream::read_all(Self) -> Bytes raise
 pub fn StandardStream::read_some(Self, max_len~ : Int32) -> Bytes? raise
 pub fn[T : BytesLike] StandardStream::write(Self, T) -> Unit raise
+pub fn StandardStream::write_fixed(Self, FixedArray[Byte], Int32) -> Unit raise
 
 pub(all) enum SyncMode {
   NoSync

@@ -28,28 +28,59 @@ pub impl BytesLike for String with fn bytes(self) {
 }
 
 ///|
+#borrow(data, code)
+extern "C" fn write_stream_bytes(
+  fd : Fd,
+  data : Bytes,
+  offset : Int32,
+  length : Int32,
+  code : Ref[Int32],
+) -> Int32 = "moonrun_write_stream_sync"
+
+///|
+#borrow(data, code)
+extern "C" fn write_stream_fixed(
+  fd : Fd,
+  data : FixedArray[Byte],
+  offset : Int32,
+  length : Int32,
+  code : Ref[Int32],
+) -> Int32 = "moonrun_write_stream_sync"
+
+///|
 pub fn[T : BytesLike] StandardStream::write(
   self : StandardStream,
   value : T,
 ) -> Unit raise {
   let data = value.bytes()
-  let mut offset = 0
-  while offset < data.length() {
-    let operation = write_job(
+  if data.is_empty() {
+    return
+  }
+  let code = Ref(0)
+  if write_stream_bytes(
       standard_fd(self.descriptor),
-      data[offset:].to_owned(),
-      -1L,
-    )
-    defer operation.close()
-    operation.run()
-    if operation.ret() < 0 {
-      raise OSError(operation.error(), context="standard output")
-    }
-    let count = operation.ret()
-    if count <= 0 {
-      check_errno("standard output")
-    }
-    offset += count
+      data,
+      0,
+      data.length(),
+      code,
+    ) <
+    0 {
+    raise OSError(code.val, context="standard output")
+  }
+}
+
+///|
+pub fn StandardStream::write_fixed(
+  self : StandardStream,
+  data : FixedArray[Byte],
+  length : Int32,
+) -> Unit raise {
+  if length <= 0 {
+    return
+  }
+  let code = Ref(0)
+  if write_stream_fixed(standard_fd(self.descriptor), data, 0, length, code) < 0 {
+    raise OSError(code.val, context="standard output")
   }
 }
 

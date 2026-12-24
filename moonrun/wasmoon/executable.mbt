@@ -13,8 +13,7 @@ pub fn Context::execute_validated(
   stack_size~ : Int64 = 16L * 1024L * 1024L,
   no_stack_trace~ : Bool = false,
 ) -> @termination.RunOutcome raise {
-  let code = input.validated.snapshot()
-  let imports = self.register(linker, code)
+  let imports = self.register(linker, input.validated)
   let store = linker.get_store()
   let instance = @executor.instantiate_validated_module_with_imports_unstarted(
     store,
@@ -40,7 +39,7 @@ pub fn Context::execute_validated(
     self.trace_module = None
   }
   let outcome : @termination.RunOutcome = try {
-    if code.start is Some(index) {
+    if input.validated.start() is Some(index) {
       self.call(jit, store, instance, index, []) |> ignore
     }
     match selection {
@@ -54,14 +53,22 @@ pub fn Context::execute_validated(
           }
         }
     }
+    self.runtime.stdio.flush_stdout()
     Completed
   } catch {
-    @vm.HostExit(code) =>
+    @vm.HostExit(code) => {
+      self.runtime.stdio.flush_stdout() catch {
+        _ => ()
+      }
       match self.runtime.async_host.termination_signal {
         Some(signal) => Signaled(signal)
         None => Exited(code)
       }
+    }
     error => {
+      self.runtime.stdio.flush_stdout() catch {
+        _ => ()
+      }
       let exit = match self.exit_code {
         Some(code) => Some(code)
         None =>

@@ -19,6 +19,7 @@ pub fn Context::close(Self) -> Unit
 pub fn Context::execute_validated(Self, @runtime.Linker, ValidatedProgram, Array[(String, Array[(UInt32, UInt32)])]?, stack_size? : Int64, no_stack_trace? : Bool) -> @run_termination.RunOutcome raise
 
 type ValidatedProgram
+pub fn ValidatedProgram::declares_gc_objects(Self) -> Bool
 pub fn ValidatedProgram::parse(Bytes) -> Self raise
 
 // Type aliases

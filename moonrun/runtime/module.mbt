@@ -57,7 +57,12 @@ pub fn Module::run(
     Some(text) => Some(parse_test_selection(text))
     None => None
   }
-  let linker = @vm.Linker::with_store(@vm.Store::with_c_heap())
+  let store = if self.input.declares_gc_objects() {
+    @vm.Store::with_c_heap()
+  } else {
+    @vm.Store::Store()
+  }
+  let linker = @vm.Linker::with_store(store)
   defer linker.close()
   let directory = @sys.realpath(cwd)
   let env = match policy {
