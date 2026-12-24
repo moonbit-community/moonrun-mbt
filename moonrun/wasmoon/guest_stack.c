@@ -25,7 +25,39 @@ typedef struct {
 
 #if defined(_WIN32)
 #include <windows.h>
+static uintptr_t unwrap_windows_thunk(uintptr_t addr) {
+  for (int i = 0; addr && i < 4; i++) {
+    const uint8_t *code = (const uint8_t *)addr;
+    // Follow MSVC /INCREMENTAL @ILT jump thunks (E9 <rel32> or EB <rel8>).
+    if (code[0] == 0xE9) {
+      int32_t disp;
+      memcpy(&disp, code + 1, sizeof(disp));
+      addr = (uintptr_t)(code + 5 + (intptr_t)disp);
+      continue;
+    }
+    if (code[0] == 0xEB) {
+      int8_t disp = (int8_t)code[1];
+      addr = (uintptr_t)(code + 2 + (intptr_t)disp);
+      continue;
+    }
+    // Follow import table jump stubs ([48] FF 25 <rip_rel32>).
+    const uint8_t *jmp = (code[0] == 0x48) ? code + 1 : code;
+    if (jmp[0] == 0xFF && jmp[1] == 0x25) {
+      int32_t disp;
+      memcpy(&disp, jmp + 2, sizeof(disp));
+      uintptr_t slot = (uintptr_t)(jmp + 6 + (intptr_t)disp);
+      memcpy(&addr, (const void *)slot, sizeof(addr));
+      continue;
+    }
+    break;
+  }
+  DWORD64 base;
+  PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry((DWORD64)addr, &base, NULL);
+  return fn ? (uintptr_t)(base + fn->BeginAddress) : addr;
+}
+
 static guest_frame hostcall_caller(void) {
+  uintptr_t target = unwrap_windows_thunk((uintptr_t)wasmoon_jit_get_hostcall_ptr());
   CONTEXT ctx;
   RtlCaptureContext(&ctx);
   for (int i = 0; i < 128; i++) {
@@ -34,7 +66,7 @@ static guest_frame hostcall_caller(void) {
     if (!fn) break;
     PVOID data;
     DWORD64 frame;
-    int bridge = base + fn->BeginAddress == (uintptr_t)wasmoon_jit_get_hostcall_ptr();
+    int bridge = base + fn->BeginAddress == target;
     RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, ctx.Rip, fn, &ctx, &data, &frame, NULL);
     if (bridge) return (guest_frame){ctx.Rsp, ctx.Rbp};
   }
